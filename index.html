@@ -433,14 +433,32 @@
       --line: calc(var(--writing-size) * 1.75);
       --rule-lift: calc(2.5px * 21 / 17);
       font-size: var(--writing-size);
-      min-height: 40vh;
       margin-top: 6px;
-      padding: 18px 66px 18px 18px;
       border: 1px solid var(--border);
       border-radius: 18px;
-      background: var(--notebook-lines), var(--surface) padding-box;
       box-shadow: var(--shadow);
       outline: none;
+      /* Typewriter (Wanyi's pick): the box keeps one height, and the line you're writing stays in
+         its middle. Half the box is empty padding below the text, so as you write, older lines
+         scroll up (and fade under .writer-fade) while blank lined paper waits below. */
+      height: max(44vh, 260px) !important; /* wins over autoGrow's inline height */
+      overflow-y: auto;
+      scrollbar-width: none;
+      padding: 18px 66px max(22vh, 130px) 18px;
+      /* The lines scroll with the text (local) and keep going into the empty space below it,
+         but stay within the writing width (18px from the left, 66px from the right). */
+      background:
+        linear-gradient(to bottom, transparent calc(var(--line) - 1px), var(--rule) calc(var(--line) - 1px))
+          18px calc(18px - var(--rule-lift)) / calc(100% - 84px) var(--line) repeat-y local padding-box padding-box,
+        var(--surface) local padding-box;
+    }
+    body.focus-writing .prompt.is-focused .writer textarea::-webkit-scrollbar { display: none; }
+    /* Older lines fade softly as they scroll up under the top of the box. The fade only shows once
+       the text has scrolled, so a short answer or the placeholder is never dimmed. */
+    .writer-fade { display: none; }
+    body.focus-writing .prompt.is-focused .writer.scrolled .writer-fade {
+      display: block; position: absolute; left: 1px; right: 1px; top: 7px; height: 34%; z-index: 1; pointer-events: none;
+      border-radius: 17px 17px 0 0; background: linear-gradient(to bottom, var(--surface) 15%, transparent);
     }
     .word-count { display: none; }
     body.focus-writing .prompt.is-focused .word-count { display: block; text-align: right; font-size: 0.85rem; color: var(--muted); margin-top: 8px; }
@@ -1618,6 +1636,7 @@
           <div class="writer">
             <textarea rows="2" id="answer-${escapeHTML(p.id)}" data-prompt-id="${escapeHTML(p.id)}" data-question="${escapeHTML(p.text)}"
               placeholder="${piecesOf(answer).length ? "One more…" : "One thing at a time…"}">${escapeHTML(draft)}</textarea>
+            <div class="writer-fade" aria-hidden="true"></div>
             <button type="button" class="piece-save" data-action="piece-save" data-prompt-id="${escapeHTML(p.id)}" aria-label="Save this one" ${draft.trim() ? "" : "disabled"}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
             </button>
@@ -1723,6 +1742,16 @@
       if (tiles) tiles.innerHTML = promptTilesHTML();
     }
 
+    // Typewriter: while you write at the end, keep the newest line in the middle of the box
+    // (the empty padding below the text puts it there). Editing earlier text scrolls on its own.
+    function keepWritingLineCentered(textarea) {
+      if (focusedPromptId && textarea.selectionEnd === textarea.value.length) textarea.scrollTop = textarea.scrollHeight;
+      showTopFade(textarea);
+    }
+    function showTopFade(textarea) {
+      textarea.parentElement.classList.toggle("scrolled", textarea.scrollTop > 0);
+    }
+
     function openPrompt(button) {
       const id = button.dataset.promptId;
       focusOnPrompt(id);
@@ -1730,6 +1759,7 @@
       if (!box) return;
       box.focus();
       box.setSelectionRange(box.value.length, box.value.length); // carry on after any unsaved words
+      keepWritingLineCentered(box);
     }
 
     function focusOnPrompt(id) {
@@ -1831,6 +1861,7 @@
     // even if you close the app before tapping the check mark.
     function onAnswerInput(textarea) {
       autoGrow(textarea);
+      keepWritingLineCentered(textarea);
       const id = textarea.dataset.promptId;
       const entry = ensureEntry(renderedDay);
       setAnswer(entry, id, textarea.dataset.question, piecesOf(entry.answers[id]), textarea.value);
@@ -1908,6 +1939,7 @@
       box.value = "";
       button.disabled = true;
       autoGrow(box);
+      showTopFade(box); // the box is empty again, so no fade over the placeholder
       storePieces(promptId, box.dataset.question, pieces);
       renderPieces(promptId, pieces.length - 1);
       box.focus(); // stay in the box, ready for the next one
@@ -3467,6 +3499,11 @@
     document.addEventListener("pointerdown", (event) => {
       if (event.target.closest(".piece-save")) event.preventDefault();
     });
+
+    // Scrolling back up through a long answer brings the top fade in and out.
+    document.addEventListener("scroll", (event) => {
+      if (event.target.matches?.("textarea[data-prompt-id]")) showTopFade(event.target);
+    }, true);
 
     // Tapping into an answer on Today opens focus mode for that question.
     document.addEventListener("focusin", (event) => {
