@@ -70,7 +70,12 @@
     :root[data-theme="light"] {
       color-scheme: light;
       --bg: #F8F3EF;           /* soft beige-peach, below the fade */
-      --page-fade: linear-gradient(180deg, #73A39E 0, #ACC3B2 220px, #ECE3DC 520px, #F8F3EF 900px);
+      /* A green band behind the title, then mostly peach (Wanyi's pick). The band grows with the
+         text size (scale squared, since bigger text also wraps onto more lines, with a little room
+         to spare), so the white title and welcome line always sit on green. Never less than
+         Medium's 150px of green, which turns peach by 250px. */
+      --band: max(150px, calc(165px * var(--text-scale) * var(--text-scale) - 15px));
+      --page-fade: linear-gradient(180deg, #73A39E 0, #73A39E var(--band), #ECE3DC calc(var(--band) + 100px), #F8F3EF calc(var(--band) + 230px));
       --head-text: #FBF7F0;    /* page titles sit on the teal */
       --head-muted: #EDE7DC;
       --head-dot: #E09F77;
