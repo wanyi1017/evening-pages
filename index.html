@@ -54,6 +54,7 @@
       --piece: #353140;        /* saved pieces under a question */
       --focus-bar: rgba(38, 36, 35, 0.92); /* the bottom bar while writing */
       --shower-1: #F5CF6B; --shower-2: #FFE8A3; --shower-3: #FFF6D6; /* the gold stars that pop out when you save (Wanyi's pick) */
+      --ripple: #DCE6F0; /* the quiet ripple when you save something hard */
       --danger: #E39A8F;
       --shadow: none;
       /* "Let it go" scene: one soft moonlight glow over a denim-to-night sky. */
@@ -91,6 +92,7 @@
       --piece: #FBF6F1;
       --focus-bar: rgba(248, 243, 239, 0.94);
       --shower-1: #E6B54A; --shower-2: #2F2F35; --shower-3: #F2D58A; /* gold, black and pale gold (Wanyi's pick for light mode) */
+      --ripple: #7C9A97;
       --danger: #A5503F;
       --shadow: 0 1px 3px rgba(60, 50, 30, 0.08);
       /* "Let it go" scene: one soft teal glow over deep teal fading to charcoal. */
@@ -369,6 +371,13 @@
             animation-timing-function: cubic-bezier(.6, 0, .8, .4); }          /* then fall, speeding up */
       100% { opacity: 1; transform: translate(calc(-50% + var(--dx) * 0.7), -50%) scale(0.6) rotate(400deg); }  /* back behind the note */
     }
+    /* For hard things (Wanyi's pick, option D): a soft ripple spreads from behind the note, like a
+       small stone in still water, and the note just says "Kept safe." */
+    .save-ripple {
+      position: absolute; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%;
+      border: 1.5px solid var(--ripple); opacity: 0; animation: save-ripple 2.4s ease-out var(--delay) forwards;
+    }
+    @keyframes save-ripple { 0% { opacity: 0.9; transform: scale(0.4); } 100% { opacity: 0; transform: scale(4); } }
     @media (prefers-reduced-motion: reduce) { .star-pop { display: none; } }
     @keyframes piece-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
     .piece.editing { background: var(--piece); border: 1px solid var(--border); border-radius: 14px; padding: 8px; }
@@ -945,6 +954,11 @@
 
       // Answers to these prompts can come back as "a happy moment from before".
       memoryPromptIds: ["happy", "grateful", "proud"],
+
+      // Questions where people often write about something hard. Saving a piece under one of these
+      // (or any of the gentler questions, or on a Heavy or Low day) gets a quiet ripple and
+      // "Kept safe." instead of the celebrating stars.
+      gentleSavePromptIds: ["letgo", "differently", "energy"],
 
       // The greeting under today's date. {n} becomes a number.
       greetings: {
@@ -1943,8 +1957,41 @@
       storePieces(promptId, box.dataset.question, pieces);
       renderPieces(promptId, pieces.length - 1);
       box.focus(); // stay in the box, ready for the next one
-      showToast(keptText(), 1500);
-      starPop();
+      if (isGentleSave(promptId)) {
+        showToast("✓ Kept safe.", 2200);
+        saveRipple();
+      } else {
+        showToast(keptText(), 1500);
+        starPop();
+      }
+    }
+
+    // Something hard deserves "kept safe", not a celebration: a gentle question, one of the
+    // questions people often fill with hard things, or any piece saved on a Heavy or Low day.
+    function isGentleSave(promptId) {
+      const mood = data.entries[renderedDay]?.mood;
+      return SETTINGS.gentleSavePromptIds.includes(promptId)
+        || SETTINGS.gentlePrompts.some((prompt) => prompt.id === promptId)
+        || (!!mood && isLowMood(mood));
+    }
+
+    // Two soft rings spread out from behind the note, one after the other, then fade.
+    function saveRipple() {
+      document.querySelector(".star-pop")?.remove();
+      const note = document.getElementById("toast").getBoundingClientRect();
+      const layer = document.createElement("div");
+      layer.className = "star-pop"; // same quiet layer under the note, never takes a tap
+      layer.setAttribute("aria-hidden", "true");
+      for (const delay of [0, 500]) {
+        const ring = document.createElement("span");
+        ring.className = "save-ripple";
+        ring.style.left = `${note.left + note.width / 2}px`;
+        ring.style.top = `${note.top + note.height / 2}px`;
+        ring.style.setProperty("--delay", `${delay}ms`);
+        layer.appendChild(ring);
+      }
+      document.body.appendChild(layer);
+      setTimeout(() => layer.remove(), 3200);
     }
 
     // Three stars of different sizes (one in each shade) leap out from behind the Kept note,
