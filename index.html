@@ -65,30 +65,31 @@
     }
 
     /* "Like the painting": from a flamingo-and-jungle painting Wanyi chose.
-       The page fades from soft teal at the top (a touch less grey than the first version, 2026-11-30) to warm sand, with charcoal
-       buttons and flamingo-coral moons. */
+       The page fades from a soft morning-sky blue at the top (Wanyi's pick on 2026-11-30, for a
+       gentler, more healing feel; it was a grey teal) to warm sand, with charcoal buttons and
+       flamingo-coral moons. The sky is pale, so the titles on it are soft dark grey, not white. */
     :root[data-theme="light"] {
       color-scheme: light;
       --bg: #F8F3EF;           /* soft beige-peach, below the fade */
-      /* Green at the top that fades slowly and smoothly into peach (Wanyi's pick: soft, with more peach).
+      /* Sky blue at the top that fades slowly and smoothly into peach (soft, with mostly peach).
          The stops follow an ease curve so there's no hard edge. --band is where the welcome line
          ends; the whole fade moves down with the text size (scale squared, since bigger text also
          wraps onto more lines, with a little room to spare), so the white title and welcome line
-         stay on green. At Medium --band is 150px and the page is peach by 300px. */
+         stay on the sky. At Medium --band is 150px and the page is peach by 300px. */
       --band: max(150px, calc(165px * var(--text-scale) * var(--text-scale) - 15px));
       --page-fade: linear-gradient(180deg,
-        #779F9B 0, #779F9B calc(var(--band) - 140px), #80A4A0 calc(var(--band) - 92px),
-        #95B1AC calc(var(--band) - 43px), #B2C1BC calc(var(--band) + 5px), #CED1CB calc(var(--band) + 53px),
-        #E3DED7 calc(var(--band) + 102px), #ECE3DC calc(var(--band) + 150px), #F8F3EF calc(var(--band) + 280px));
-      --head-text: #FBF7F0;    /* page titles sit on the teal */
-      --head-muted: #EDE7DC;
+        #BCD5E3 0, #BCD5E3 calc(var(--band) - 140px), #C0D6E2 calc(var(--band) - 92px),
+        #C8D9E1 calc(var(--band) - 43px), #D4DCE0 calc(var(--band) + 5px), #E0DFDE calc(var(--band) + 53px),
+        #E8E2DD calc(var(--band) + 102px), #ECE3DC calc(var(--band) + 150px), #F8F3EF calc(var(--band) + 280px));
+      --head-text: #3B3D40;    /* page titles: soft dark grey on the pale sky */
+      --head-muted: #5F5E56;
       --head-dot: #E09F77;
       --surface: #FFFFFF;      /* cards */
       --field: #FFFFFF;        /* text boxes stand out from the sand */
       --text: #3B3D40;
       --muted: #5F5E56;
       --accent: #545659;       /* charcoal */
-      --accent-strong: #4A706E; /* teal links */
+      --accent-strong: #3F5A69; /* slate-blue links */
       --accent-soft: #E8E8DA;
       --on-accent: #F6F1E8;
       --gold: #E09F77;         /* flamingo coral moons and dots */
@@ -97,17 +98,17 @@
       --border: #EADFD6;
       --moon-dark: #E9E2D6;
       --moon-ring: #A49B88;
-      --rule: rgba(119, 159, 155, 0.30);
+      --rule: rgba(188, 213, 227, 0.55);
       --piece: #FBF6F1;
       --focus-bar: rgba(248, 243, 239, 0.94);
       --shower-1: #E6B54A; --shower-2: #2F2F35; --shower-3: #F2D58A; /* gold, black and pale gold (Wanyi's pick for light mode) */
-      --ripple: #779F9B;
+      --ripple: #8FB0C4; /* a little deeper than the sky, so the thin ring shows */
       --danger: #A5503F;
       --shadow: 0 1px 3px rgba(60, 50, 30, 0.08);
-      /* "Let it go" scene: one soft teal glow over deep teal fading to charcoal. */
+      /* "Let it go" scene: one soft warm glow over dusk blue fading to charcoal. */
       --release-scene:
-        radial-gradient(circle at 50% 0%, rgba(167, 178, 164, 0.3), transparent 60%),
-        linear-gradient(180deg, rgba(74, 112, 110, 0.95), rgba(84, 86, 89, 0.96));
+        radial-gradient(circle at 50% 0%, rgba(255, 240, 230, 0.25), transparent 60%),
+        linear-gradient(180deg, rgba(77, 103, 117, 0.95), rgba(84, 86, 89, 0.96));
     }
 
     /* ===================================================================
@@ -1480,7 +1481,7 @@
       const theme = choice === "auto" ? (phonePrefersLight.matches ? "light" : "dark") : choice;
       document.documentElement.dataset.theme = theme;
       // Color the phone's status bar to match.
-      document.querySelector('meta[name="theme-color"]').content = theme === "light" ? "#779F9B" : "#9DB4C8";
+      document.querySelector('meta[name="theme-color"]').content = theme === "light" ? "#BCD5E3" : "#9DB4C8";
     }
 
     function setTheme(choice) {
