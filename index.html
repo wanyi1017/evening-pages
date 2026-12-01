@@ -674,6 +674,9 @@
        LET IT GO (the paper and its animations)
        =================================================================== */
     .released { text-align: center; padding: 26px 18px; }
+    .release-peek { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #release-sheet { max-height: 75vh; overflow-y: auto; }
+    #release-sheet label { min-width: 0; }
     .released-title { font-size: 1.15rem; font-weight: 600; }
 
     .release-overlay {
@@ -1116,7 +1119,11 @@
         moods: [1, 2], // Heavy and Low. Add 3, 4, 5 to offer it on any evening.
         offer: "If you'd like, you can let tonight go. Your words stay safe in History.",
         afterMessage: "You let tonight go.",
-        afterNote: "Those words are kept safe in History if you ever want them. The page below is fresh, if there's anything else you'd like to write.",
+        afterNote: "Those words are kept safe in History if you ever want them. Anything you kept is still on your page, and there's room for more.",
+        // The sheet where you choose what to let go. Hard questions start ticked, happy ones don't.
+        chooseTitle: "Let tonight go",
+        chooseNote: "Choose what to set down. Everything stays safe in History.",
+        chooseButton: "Let these go",
         button: "Let tonight go",
       },
 
@@ -1934,6 +1941,7 @@
           ${appearanceButtonHTML()}
         </header>
         ${appearanceCardHTML()}
+        ${releaseSheetHTML(entry)}
         ${unreadableCardHTML()}
         ${checkinCardHTML(today, gentle)}
         ${memoryCardHTML(today)}
@@ -2378,13 +2386,74 @@
       return element.animate(keyframes, { fill: "forwards", ...options }).finished;
     }
 
+    // Offered on a heavy evening, but only when there's something written to let go.
     function canRelease(entry) {
-      return !!entry?.mood && SETTINGS.release.moods.includes(entry.mood);
+      return !!entry?.mood && SETTINGS.release.moods.includes(entry.mood) && writtenAnswerIds(entry).length > 0;
     }
 
-    // Build the sheet of paper with tonight's words on it.
-    function makePaper(day, entry) {
-      const texts = Object.values(entry.answers || {}).map((a) => a.text.trim()).filter(Boolean);
+    function writtenAnswerIds(entry) {
+      return Object.keys(entry?.answers || {}).filter((id) => entry.answers[id].text.trim());
+    }
+
+    // The questions where people usually write about something hard start ticked.
+    function isHardQuestion(id) {
+      return SETTINGS.gentleSavePromptIds.includes(id) || isGentlePromptId(id);
+    }
+
+    /* Choosing what to let go: a sheet over Today listing what you wrote. */
+    let releaseTicks = null; // a Set of question ids while the sheet is open
+
+    function openReleaseSheet() {
+      const entry = data.entries[todayKey()];
+      if (!canRelease(entry)) return;
+      flushSave();
+      releaseTicks = new Set(writtenAnswerIds(entry).filter(isHardQuestion));
+      rerenderKeepingScroll(renderToday);
+      document.querySelector('#release-sheet input[type="checkbox"]')?.focus();
+    }
+
+    function closeReleaseSheet() {
+      releaseTicks = null;
+      rerenderKeepingScroll(renderToday);
+    }
+
+    function releaseSheetHTML(entry) {
+      if (!releaseTicks || !entry) return "";
+      const rows = writtenAnswerIds(entry).map((id) => {
+        const answer = entry.answers[id];
+        const pieces = piecesOf(answer).filter((piece) => piece.trim());
+        const peek = (pieces.length ? pieces : [answer.text.trim()]).join(" · ");
+        return `<div class="check-row">
+          <input type="checkbox" id="release-${escapeHTML(id)}" data-release-tick="${escapeHTML(id)}" ${releaseTicks.has(id) ? "checked" : ""}>
+          <label for="release-${escapeHTML(id)}">${escapeHTML(answer.question)}
+            <span class="muted small release-peek">${escapeHTML(peek)}</span>
+          </label>
+        </div>`;
+      }).join("");
+      return `<div class="appearance-backdrop" data-action="release-cancel">
+        <section class="card" id="release-sheet" role="dialog" aria-label="${escapeHTML(SETTINGS.release.chooseTitle)}" data-action="inside-card">
+          <h2>${escapeHTML(SETTINGS.release.chooseTitle)}</h2>
+          <p class="muted small">${escapeHTML(SETTINGS.release.chooseNote)}</p>
+          ${rows}
+          <div class="row">
+            <button class="btn primary" data-action="release-chosen" id="release-chosen" ${releaseTicks.size ? "" : "disabled"}>${escapeHTML(SETTINGS.release.chooseButton)}</button>
+            <button class="link-btn" data-action="release-cancel">Not now</button>
+          </div>
+        </section>
+      </div>`;
+    }
+
+    function tickRelease(id, checked) {
+      if (!releaseTicks) return;
+      if (checked) releaseTicks.add(id);
+      else releaseTicks.delete(id);
+      const button = document.getElementById("release-chosen");
+      if (button) button.disabled = releaseTicks.size === 0;
+    }
+
+    // Build the sheet of paper with the words you chose to let go.
+    function makePaper(day, entry, ids) {
+      const texts = ids.map((id) => entry.answers[id].text.trim()).filter(Boolean);
       let text = texts.length ? texts.join("\n\n") : moodName(entry.mood);
       if (text.length > 360) text = text.slice(0, 360).replace(/[\s.。,，!！?？…]+$/, "") + "…"; // no "....": drop the cut sentence's own end mark first
       const paper = document.createElement("div");
@@ -2414,11 +2483,14 @@
       flushSave();
       const today = todayKey();
       const entry = data.entries[today];
-      if (!entry) return;
+      const ids = writtenAnswerIds(entry).filter((id) => releaseTicks?.has(id));
+      releaseTicks = null;
+      if (!entry || !ids.length) return;
+      renderToday(); // close the sheet behind the scene
 
       const overlay = document.createElement("div");
       overlay.className = "release-overlay";
-      const paper = makePaper(today, entry);
+      const paper = makePaper(today, entry, ids);
       overlay.appendChild(paper);
       document.body.appendChild(overlay);
 
@@ -2428,10 +2500,10 @@
         // If an animation can't run in this browser, just carry on.
       }
 
-      // The words move off tonight's page into releasedAnswers, so the boxes
+      // The chosen words move off tonight's page into releasedAnswers, so those boxes
       // start fresh but nothing is lost: History still shows and searches them.
-      entry.releasedAnswers = [...(entry.releasedAnswers || []), ...Object.values(entry.answers).filter((a) => a.text.trim())];
-      entry.answers = {};
+      entry.releasedAnswers = [...(entry.releasedAnswers || []), ...ids.map((id) => entry.answers[id])];
+      for (const id of ids) delete entry.answers[id];
       entry.released = true;
       touchEntry(today);
       saveData();
@@ -2671,7 +2743,7 @@
           ${back}
           <h1>${formatDate(entryDate, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</h1>
           ${entry.demo ? `<p class="muted small">Demo entry</p>` : ""}
-          ${entry.released ? `<p class="muted small">You let this page go that night. It's still kept here for you.</p>` : ""}
+          ${entry.released ? `<p class="muted small">${answers.length ? "You let part of this page go that night." : "You let this page go that night."} It's still kept here for you.</p>` : ""}
         </header>
         <section class="card">
           ${entry.mood
@@ -3837,7 +3909,9 @@
       "focus-exit": leaveFocus,
       "focus-next": focusNextPrompt,
       "done": finishToday,
-      "release": releaseTonight,
+      "release": openReleaseSheet,
+      "release-chosen": releaseTonight,
+      "release-cancel": closeReleaseSheet,
       "open-prompts": () => { promptErrors.usual = promptErrors.gentle = ""; showView("prompts"); },
       "open-gentle-prompts": () => {
         promptErrors.usual = promptErrors.gentle = "";
@@ -3899,6 +3973,7 @@
     document.addEventListener("change", (event) => {
       const target = event.target;
       if (target.dataset.togglePrompt) togglePrompt(target.dataset.togglePrompt, target.checked);
+      if (target.dataset.releaseTick) tickRelease(target.dataset.releaseTick, target.checked);
       if (target.id === "photo-input") addPhotos(target.files);
       if (target.id === "restore-file" && target.files[0]) {
         const reader = new FileReader();
@@ -3921,6 +3996,7 @@
     // Escape closes the Appearance card, or leaves focus mode, on a laptop.
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && appearanceOpen) ACTIONS["appearance-toggle"]();
+      else if (event.key === "Escape" && releaseTicks) closeReleaseSheet();
       else if (event.key === "Escape" && viewerPhoto) closePhoto();
       else if (event.key === "Escape" && focusedPromptId) leaveFocus();
     });
