@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Evening Pages icon: a crescent moon over a teal-to-sand evening sky. -->
+  <!-- Evening Pages icon: a crescent moon over a soft sky-blue-to-peach sky, like light mode. -->
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#5F7E7C"/>
-      <stop offset="0.55" stop-color="#9DAEA2"/>
-      <stop offset="1" stop-color="#E6DCC8"/>
+      <stop offset="0" stop-color="#8FB0C4"/>
+      <stop offset="0.55" stop-color="#BCD5E3"/>
+      <stop offset="1" stop-color="#ECE3DC"/>
     </linearGradient>
   </defs>
   <rect width="512" height="512" fill="url(#sky)"/>
