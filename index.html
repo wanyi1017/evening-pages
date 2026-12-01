@@ -512,6 +512,22 @@
     .tile-q { display: block; font-weight: 600; }
     .tile-peek { display: block; margin-top: 2px; font-size: 0.88rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tile-peek.quiet { font-style: italic; opacity: 0.8; } /* a hint, not something you wrote */
+    /* On a gentle day: a small × beside a tile to take that question away. */
+    .tile-wrap { position: relative; }
+    .prompt-tile.has-remove { padding-right: 52px; }
+    .tile-remove {
+      position: absolute; top: 50%; right: 4px; transform: translateY(-50%);
+      width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+      background: none; border: none; color: var(--muted);
+    }
+    .tile-remove svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+    .more-gentle-toggle { margin-top: 14px; }
+    .more-gentle { margin-top: 10px; }
+    .more-gentle-item {
+      display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left;
+      padding: 12px 2px; min-height: 44px; background: none; border: none; border-bottom: 1px solid var(--border); color: var(--text);
+    }
+    .more-gentle-item .plus { color: var(--accent-strong); font-weight: 600; }
     .save-status { font-size: 0.85rem; color: var(--muted); }
     .closing-line { text-align: center; padding: 16px 6px; }
 
@@ -1001,6 +1017,62 @@
             "Warm socks, a shower, a favorite song.",
             "Going to bed a little earlier.",
             "Putting your phone down for a while.",
+          ],
+        },
+        {
+          id: "g-through", text: "What did you get through today?", on: false,
+          hints: [
+            "Getting through counts, even if it wasn't pretty.",
+            "A class, a conversation, a long afternoon.",
+            "You're still here, and that's something.",
+          ],
+        },
+        {
+          id: "g-comfort", text: "What usually comforts you, even a little?", on: false,
+          hints: [
+            "A blanket, a show you know by heart, a certain smell.",
+            "A place, a person, a song.",
+            "Could you reach for one of them today?",
+          ],
+        },
+        {
+          id: "g-weather", text: "If this feeling were weather, what would it be?", on: false,
+          hints: [
+            "Fog, drizzle, a storm, a grey sky that might clear.",
+            "Weather always changes, even slowly.",
+            "No need to explain it.",
+          ],
+        },
+        {
+          id: "g-body", text: "How is your body feeling right now?", on: false,
+          hints: [
+            "Tired shoulders, a heavy chest, a tight jaw.",
+            "Just notice it, no need to change it.",
+            "A slow breath might help a little.",
+          ],
+        },
+        {
+          id: "g-letgo-small", text: "What's one thing you can stop worrying about for now?", on: false,
+          hints: [
+            "You can pick it up again later if you need to.",
+            "Something that isn't yours to fix.",
+            "Setting it down is allowed.",
+          ],
+        },
+        {
+          id: "g-tomorrow-kind", text: "What's one gentle thing you could do for yourself tomorrow?", on: false,
+          hints: [
+            "Sleeping in a little, a favorite breakfast, a slower walk.",
+            "Something small enough to actually happen.",
+            "Plan it the way you'd plan something for a friend.",
+          ],
+        },
+        {
+          id: "g-hope", text: "What's something, however small, you're looking forward to?", on: false,
+          hints: [
+            "A meal, a weekend, seeing someone, a new episode.",
+            "It can be days away.",
+            "Even a warm bed later counts.",
           ],
         },
       ],
@@ -1708,10 +1780,12 @@
       const on = new Set(data.prefs.enabledPromptIds);
       return allPrompts().filter((p) => on.has(p.id));
     }
+    // In the order you picked them, so a question you just added shows up last.
     function enabledGentlePrompts() {
-      const on = new Set(data.prefs.enabledGentleIds);
-      return allGentlePrompts().filter((p) => on.has(p.id));
+      const byId = new Map(allGentlePrompts().map((p) => [p.id, p]));
+      return data.prefs.enabledGentleIds.map((id) => byId.get(id)).filter(Boolean);
     }
+    function isGentleToday() { return data.ui.gentleDate === todayKey(); }
 
     // Today's prompts, plus anything already answered today that isn't
     // in that list (for example after switching to gentler questions).
@@ -1772,9 +1846,40 @@
         <div class="section-head">${head}</div>
         <p class="muted small">Pick any one, whenever something comes to mind.</p>
         <div class="prompt-tiles" id="prompt-tiles"></div>
+        ${gentle ? moreGentleHTML() : ""}
         ${fields}${empty}
         ${gentleOffer}
       </section>`;
+    }
+
+    /* MORE GENTLE QUESTIONS: on a gentle day, the other gentle questions you can add.
+       What you add or take away is remembered for the next gentle day. */
+    let moreGentleOpen = false;
+
+    function moreGentleHTML() {
+      const on = new Set(data.prefs.enabledGentleIds);
+      const others = allGentlePrompts().filter((p) => !on.has(p.id));
+      const list = !moreGentleOpen ? "" : `<div class="card more-gentle" id="more-gentle">
+          <p class="muted small">Tap one to add it. It stays for the next gentle day too.</p>
+          ${others.length
+            ? others.map((p) => `<button type="button" class="more-gentle-item" data-action="gentle-add" data-id="${escapeHTML(p.id)}">
+                <span class="plus" aria-hidden="true">+</span><span>${escapeHTML(p.text)}</span>
+              </button>`).join("")
+            : `<p class="muted">You're using all of them already.</p>`}
+          <button class="link-btn" data-action="open-gentle-prompts">Write your own gentle question</button>
+        </div>`;
+      return `<button type="button" class="btn more-gentle-toggle" data-action="gentle-more" aria-expanded="${moreGentleOpen}">
+          ${moreGentleOpen ? "Hide more gentle questions" : "More gentle questions"}
+        </button>${list}`;
+    }
+
+    function setGentleQuestion(id, on) {
+      const ids = data.prefs.enabledGentleIds.filter((pid) => pid !== id);
+      if (on) ids.push(id);
+      data.prefs.enabledGentleIds = ids;
+      saveData();
+      rerenderKeepingScroll(renderToday);
+      showToast(on ? "Added to your gentle questions" : "Taken away. You can add it back from More gentle questions.");
     }
 
     function renderToday() {
@@ -1837,13 +1942,22 @@
         if (photos) peek = (saved.length || draft ? peek + " · " : "") + `${photos} ${photos === 1 ? "photo" : "photos"}`;
         const written = saved.length || draft || photos;
         const label = saved.length ? `${box.dataset.question} (${saved.length} written)` : box.dataset.question;
-        return `<button type="button" class="prompt-tile" data-action="open-prompt" data-prompt-id="${escapeHTML(id)}" aria-label="${escapeHTML(label)}">
+        // On a gentle day, a gentle question you haven't written in can be swapped out.
+        const removable = isGentleToday() && !written && data.prefs.enabledGentleIds.includes(id);
+        const tile = `<button type="button" class="prompt-tile${removable ? " has-remove" : ""}" data-action="open-prompt" data-prompt-id="${escapeHTML(id)}" aria-label="${escapeHTML(label)}">
           <span class="tile-text">
             <span class="tile-q">${escapeHTML(box.dataset.question)}</span>
             <span class="tile-peek${written ? "" : " quiet"}">${escapeHTML(peek)}</span>
           </span>
           ${saved.length ? `<span class="tile-count" aria-hidden="true">${saved.length}</span>` : ""}
         </button>`;
+        if (!removable) return tile;
+        return `<div class="tile-wrap">${tile}
+          <button type="button" class="tile-remove" data-action="gentle-remove" data-id="${escapeHTML(id)}"
+            aria-label="Not this one: ${escapeHTML(box.dataset.question)}" title="Not this one">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+          </button>
+        </div>`;
       }).join("");
     }
 
@@ -3588,6 +3702,9 @@
       "pick-mood": (button) => pickMood(Number(button.dataset.mood)),
       "gentle-on": () => setGentle(true),
       "gentle-off": () => setGentle(false),
+      "gentle-more": () => { moreGentleOpen = !moreGentleOpen; rerenderKeepingScroll(renderToday); },
+      "gentle-add": (button) => setGentleQuestion(button.dataset.id, true),
+      "gentle-remove": (button) => setGentleQuestion(button.dataset.id, false),
       "checkin-snooze": () => {
         data.ui.checkinSnoozeUntil = addDays(todayKey(), SETTINGS.checkin.snoozeDays);
         saveData();
