@@ -526,6 +526,7 @@
       border-bottom: 1px solid var(--border);
     }
     .check-row:last-child { border-bottom: none; }
+    .prompts-group-title { margin: 32px 0 4px; }
     .check-row input[type="checkbox"] { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--accent); flex-shrink: 0; }
     .check-row label { flex: 1; }
     .error { color: var(--danger); font-size: 0.9rem; }
@@ -927,10 +928,11 @@
         },
       ],
 
-      // "Gentler questions" replace your usual prompts for one day.
+      // "Gentler questions" replace your usual prompts for one day. Like the usual prompts,
+      // "on" says which ones show at first; you can change that and add your own in Choose prompts.
       gentlePrompts: [
         {
-          id: "g-weighing", text: "What's been weighing on you lately?",
+          id: "g-weighing", text: "What's been weighing on you lately?", on: true,
           hints: [
             "You don't have to fix it. Just name it.",
             "School, people, home, health, the future: whatever feels heaviest.",
@@ -938,7 +940,7 @@
           ],
         },
         {
-          id: "g-okay", text: "Did anything, however small, go okay today?",
+          id: "g-okay", text: "Did anything, however small, go okay today?", on: true,
           hints: [
             "A warm drink, a text, getting out of bed.",
             "A kind word, a good song, a moment of quiet.",
@@ -946,7 +948,7 @@
           ],
         },
         {
-          id: "g-help", text: "What's one small thing that might help a little?",
+          id: "g-help", text: "What's one small thing that might help a little?", on: true,
           hints: [
             "Small enough to actually do.",
             "Sleep, food, a shower, a short walk.",
@@ -954,7 +956,7 @@
           ],
         },
         {
-          id: "g-lean", text: "Who could you lean on, even a little?",
+          id: "g-lean", text: "Who could you lean on, even a little?", on: true,
           hints: [
             "A friend, family, someone at school, a counselor.",
             "Someone who would want to know you're having a hard time.",
@@ -962,11 +964,43 @@
           ],
         },
         {
-          id: "g-friend", text: "What would you say to a friend who felt this way?",
+          id: "g-friend", text: "What would you say to a friend who felt this way?", on: true,
           hints: [
             "Then try saying it to yourself.",
             "Would you tell them it was their fault? Probably not.",
             "What would you want them to hear?",
+          ],
+        },
+        {
+          id: "g-need", text: "What do you need right now?", on: false,
+          hints: [
+            "Rest, quiet, a hug, a snack, to be heard.",
+            "It can be very small.",
+            "Not what you should need. What you actually need.",
+          ],
+        },
+        {
+          id: "g-wait", text: "What can wait until tomorrow?", on: false,
+          hints: [
+            "Not everything has to happen today.",
+            "A task, a worry, a reply to someone.",
+            "Setting it down for now is allowed.",
+          ],
+        },
+        {
+          id: "g-kind", text: "What's one kind thing you did for yourself today?", on: false,
+          hints: [
+            "Eating something, resting, saying no.",
+            "Even reading this counts.",
+            "If nothing yet, what could it be?",
+          ],
+        },
+        {
+          id: "g-softer", text: "What would make the rest of today a little softer?", on: false,
+          hints: [
+            "Warm socks, a shower, a favorite song.",
+            "Going to bed a little earlier.",
+            "Putting your phone down for a while.",
           ],
         },
       ],
@@ -1106,7 +1140,8 @@
          entries: { "2026-10-27": { mood: 1-5 or null,
                                     answers: { promptId: { question, text, pieces, draft } },
                                     updatedAt: timestamp, demo?: true } },
-         prefs:   { enabledPromptIds: [...], customPrompts: [{ id, text, hint }] },
+         prefs:   { enabledPromptIds: [...], customPrompts: [{ id, text, hint }],
+                    enabledGentleIds: [...], customGentlePrompts: [{ id, text, hint }] },
          ui:      small remembered choices, like "hide the memory card today"
        }
        ===================================================================== */
@@ -1118,6 +1153,8 @@
         prefs: {
           enabledPromptIds: SETTINGS.prompts.filter((p) => p.on).map((p) => p.id),
           customPrompts: [],
+          enabledGentleIds: SETTINGS.gentlePrompts.filter((p) => p.on).map((p) => p.id),
+          customGentlePrompts: [],
         },
         ui: {},
       };
@@ -1657,6 +1694,8 @@
     }
 
     function allPrompts() { return [...SETTINGS.prompts, ...data.prefs.customPrompts]; }
+    function allGentlePrompts() { return [...SETTINGS.gentlePrompts, ...data.prefs.customGentlePrompts]; }
+    function isGentlePromptId(id) { return allGentlePrompts().some((prompt) => prompt.id === id); }
 
     // Built-in prompts have several example hints and show a different one each day
     // (the same one all day long). Your own prompts use their single "hint", if any.
@@ -1669,11 +1708,15 @@
       const on = new Set(data.prefs.enabledPromptIds);
       return allPrompts().filter((p) => on.has(p.id));
     }
+    function enabledGentlePrompts() {
+      const on = new Set(data.prefs.enabledGentleIds);
+      return allGentlePrompts().filter((p) => on.has(p.id));
+    }
 
     // Today's prompts, plus anything already answered today that isn't
     // in that list (for example after switching to gentler questions).
     function promptsForToday(entry, gentle) {
-      const prompts = gentle ? [...SETTINGS.gentlePrompts] : enabledPrompts();
+      const prompts = gentle ? enabledGentlePrompts() : enabledPrompts();
       const shown = new Set(prompts.map((p) => p.id));
       for (const [id, answer] of Object.entries(entry?.answers || {})) {
         if (!shown.has(id) && answer.text.trim()) { prompts.push({ id, text: answer.question, hint: "" }); shown.add(id); }
@@ -1688,7 +1731,8 @@
       const prompts = promptsForToday(entry, gentle);
       const head = gentle
         ? `<h2>Gentler questions for today</h2>
-           <button class="link-btn" data-action="gentle-off">Back to my usual prompts</button>`
+           <button class="link-btn" data-action="gentle-off">Back to my usual prompts</button>
+           <button class="link-btn" data-action="open-gentle-prompts">Choose gentler questions</button>`
         : `<h2>Today's questions</h2>
            <button class="link-btn" data-action="open-prompts">Choose prompts</button>`;
       const fields = prompts.map((p) => {
@@ -1710,7 +1754,9 @@
           ${photoRowHTML(photosFor(entry, p.id), { promptId: p.id, question: p.text })}
         </div>`;
       }).join("");
-      const empty = prompts.length ? "" : `<p class="muted">No prompts are on right now. Picking a mood is plenty, or turn some prompts on.</p>`;
+      const empty = prompts.length ? "" : gentle
+        ? `<p class="muted">No gentler questions are on right now. Picking a mood is plenty, or turn some on.</p>`
+        : `<p class="muted">No prompts are on right now. Picking a mood is plenty, or turn some prompts on.</p>`;
       const gentleOffer = gentle ? "" : `<button class="link-btn" data-action="gentle-on">Switch to gentler questions today</button>`;
       const focusBar = `<div class="focus-bar">
           <button class="focus-icon" data-action="focus-exit" aria-label="Back to today" title="Back to today">
@@ -2022,7 +2068,7 @@
     function isGentleSave(promptId) {
       const mood = data.entries[renderedDay]?.mood;
       return SETTINGS.gentleSavePromptIds.includes(promptId)
-        || SETTINGS.gentlePrompts.some((prompt) => prompt.id === promptId)
+        || isGentlePromptId(promptId)
         || (!!mood && isLowMood(mood));
     }
 
@@ -2248,19 +2294,45 @@
     /* =====================================================================
        CHOOSE PROMPTS
        ===================================================================== */
-    let promptError = "";
+    // The page has two lists that work the same way: the usual prompts and the gentler
+    // questions (for harder days). Each has built-in questions to turn on or off, and your own.
+    const PROMPT_LISTS = {
+      usual: {
+        custom: () => data.prefs.customPrompts,
+        onKey: "enabledPromptIds", customKey: "customPrompts", idPrefix: "custom-",
+      },
+      gentle: {
+        custom: () => data.prefs.customGentlePrompts,
+        onKey: "enabledGentleIds", customKey: "customGentlePrompts", idPrefix: "gentle-custom-",
+      },
+    };
+    const promptErrors = { usual: "", gentle: "" };
+
+    function listOfPrompt(id) { return isGentlePromptId(id) ? PROMPT_LISTS.gentle : PROMPT_LISTS.usual; }
 
     function renderPrompts() {
-      const on = new Set(data.prefs.enabledPromptIds);
-      const row = (p, removable) => `
+      const row = (p, list, removable) => `
         <div class="check-row">
-          <input type="checkbox" id="p-${escapeHTML(p.id)}" data-toggle-prompt="${escapeHTML(p.id)}" ${on.has(p.id) ? "checked" : ""}>
+          <input type="checkbox" id="p-${escapeHTML(p.id)}" data-toggle-prompt="${escapeHTML(p.id)}" ${data.prefs[list.onKey].includes(p.id) ? "checked" : ""}>
           <label for="p-${escapeHTML(p.id)}">${escapeHTML(p.text)}
             ${hintFor(p) ? `<span class="muted small" style="display:block">${escapeHTML(hintFor(p))}</span>` : ""}
           </label>
           ${removable ? `<button class="link-btn" data-action="remove-prompt" data-id="${escapeHTML(p.id)}" aria-label="Remove ${escapeHTML(p.text)}">Remove</button>` : ""}
         </div>`;
-      const custom = data.prefs.customPrompts;
+      const ownSection = (kind, title, placeholder, button) => {
+        const list = PROMPT_LISTS[kind];
+        const custom = list.custom();
+        return `<section class="card">
+          <h2>${title}</h2>
+          ${custom.length ? custom.map((p) => row(p, list, true)).join("") : `<p class="muted small">None yet. Add a question that matters to you.</p>`}
+          <form class="stack add-prompt-form" data-kind="${kind}">
+            <label for="new-prompt-${kind}" class="visually-hidden">${title}</label>
+            <input type="text" id="new-prompt-${kind}" maxlength="200" placeholder="${placeholder}">
+            ${promptErrors[kind] ? `<p class="error">${escapeHTML(promptErrors[kind])}</p>` : ""}
+            <button class="btn primary" type="submit">${button}</button>
+          </form>
+        </section>`;
+      };
 
       view("prompts").innerHTML = `
         <header class="page-head">
@@ -2268,52 +2340,52 @@
           <h1>Choose prompts</h1>
           <p class="muted">Turn on the questions you'd like to see each day.</p>
         </header>
-        <section class="card">${SETTINGS.prompts.map((p) => row(p, false)).join("")}</section>
-        <section class="card">
-          <h2>Your own prompts</h2>
-          ${custom.length ? custom.map((p) => row(p, true)).join("") : `<p class="muted small">None yet. Add a question that matters to you.</p>`}
-          <form id="add-prompt-form" class="stack">
-            <label for="new-prompt" class="visually-hidden">New prompt</label>
-            <input type="text" id="new-prompt" maxlength="200" placeholder="e.g. What made me laugh today?">
-            ${promptError ? `<p class="error">${escapeHTML(promptError)}</p>` : ""}
-            <button class="btn primary" type="submit">Add prompt</button>
-          </form>
-        </section>
-        <p class="muted small">Turning off or removing a prompt never removes what you've already written.</p>
+        <section class="card">${SETTINGS.prompts.map((p) => row(p, PROMPT_LISTS.usual, false)).join("")}</section>
+        ${ownSection("usual", "Your own prompts", "e.g. What made me laugh today?", "Add prompt")}
+
+        <h2 class="prompts-group-title" id="gentle-prompts">Gentler questions, for harder days</h2>
+        <p class="muted small">On a day you switch to gentler questions (offered on Heavy and Low days), these show instead of your usual prompts.</p>
+        <section class="card">${SETTINGS.gentlePrompts.map((p) => row(p, PROMPT_LISTS.gentle, false)).join("")}</section>
+        ${ownSection("gentle", "Your own gentler questions", "e.g. What helped, even a tiny bit?", "Add gentler question")}
+
+        <p class="muted small">Turning off or removing a question never removes what you've already written.</p>
       `;
     }
 
     function togglePrompt(id, checked) {
-      const on = new Set(data.prefs.enabledPromptIds);
+      const list = listOfPrompt(id);
+      const on = new Set(data.prefs[list.onKey]);
       if (checked) on.add(id);
       else on.delete(id);
-      data.prefs.enabledPromptIds = [...on];
+      data.prefs[list.onKey] = [...on];
       saveData();
-      showToast(checked ? "Prompt turned on" : "Prompt turned off");
+      showToast(checked ? "Question turned on" : "Question turned off");
     }
 
-    function addCustomPrompt(text) {
+    function addCustomPrompt(kind, text) {
+      const list = PROMPT_LISTS[kind];
       const question = text.trim();
       if (!question) {
-        promptError = "Write a question first.";
-        renderPrompts();
+        promptErrors[kind] = "Write a question first.";
+        rerenderKeepingScroll(renderPrompts);
         return;
       }
-      promptError = "";
-      const id = "custom-" + Date.now().toString(36);
-      data.prefs.customPrompts.push({ id, text: question, hint: "" });
-      data.prefs.enabledPromptIds.push(id);
+      promptErrors[kind] = "";
+      const id = list.idPrefix + Date.now().toString(36);
+      data.prefs[list.customKey].push({ id, text: question, hint: "" });
+      data.prefs[list.onKey].push(id);
       saveData();
-      renderPrompts();
-      showToast("Prompt added");
+      rerenderKeepingScroll(renderPrompts);
+      showToast("Question added");
     }
 
     function removeCustomPrompt(id) {
-      data.prefs.customPrompts = data.prefs.customPrompts.filter((p) => p.id !== id);
-      data.prefs.enabledPromptIds = data.prefs.enabledPromptIds.filter((pid) => pid !== id);
+      const list = listOfPrompt(id);
+      data.prefs[list.customKey] = data.prefs[list.customKey].filter((p) => p.id !== id);
+      data.prefs[list.onKey] = data.prefs[list.onKey].filter((pid) => pid !== id);
       saveData();
-      renderPrompts();
-      showToast("Prompt removed. Past answers are kept.");
+      rerenderKeepingScroll(renderPrompts);
+      showToast("Question removed. Past answers are kept.");
     }
 
     /* =====================================================================
@@ -2663,7 +2735,7 @@
 
     // Words from the questions themselves ("energy" in "What gave you energy...") say nothing about your day.
     function questionWords() {
-      return new Set([...allPrompts(), ...SETTINGS.gentlePrompts].flatMap((prompt) => wordsIn(prompt.text)));
+      return new Set([...allPrompts(), ...allGentlePrompts()].flatMap((prompt) => wordsIn(prompt.text)));
     }
 
     // Words that show up on the most Good/Bright days (each day counts once per word),
@@ -3213,10 +3285,19 @@
           data.prefs.customPrompts.push({ id: p.id, text: p.text.trim(), hint: "" });
         }
       }
+      const knownGentleIds = new Set(allGentlePrompts().map((p) => p.id));
+      for (const p of backup.prefs?.customGentlePrompts || []) {
+        if (p && typeof p.id === "string" && typeof p.text === "string" && p.text.trim() && !knownGentleIds.has(p.id)) {
+          data.prefs.customGentlePrompts.push({ id: p.id, text: p.text.trim(), hint: "" });
+        }
+      }
       // Bring back which questions were turned on, keeping only ones this app knows.
       const restoredIds = new Set(allPrompts().map((p) => p.id));
       const enabled = (backup.prefs?.enabledPromptIds || []).filter((id) => typeof id === "string" && restoredIds.has(id));
       if (enabled.length) data.prefs.enabledPromptIds = enabled;
+      const restoredGentleIds = new Set(allGentlePrompts().map((p) => p.id));
+      const enabledGentle = (backup.prefs?.enabledGentleIds || []).filter((id) => typeof id === "string" && restoredGentleIds.has(id));
+      if (enabledGentle.length) data.prefs.enabledGentleIds = enabledGentle;
       saveData();
       rerenderCurrentView();
       showToast(`Restored: ${added} new, ${updated} updated`);
@@ -3421,7 +3502,7 @@
 
     // A demo answer is one to three different pieces, like a real evening.
     function demoAnswer(promptId, list) {
-      const prompt = allPrompts().find((p) => p.id === promptId) || SETTINGS.gentlePrompts.find((p) => p.id === promptId);
+      const prompt = allPrompts().find((p) => p.id === promptId) || allGentlePrompts().find((p) => p.id === promptId);
       const roll = Math.random();
       const count = Math.min(list.length, roll < 0.45 ? 1 : roll < 0.8 ? 2 : 3);
       const pieces = [...list].sort(() => Math.random() - 0.5).slice(0, count);
@@ -3557,7 +3638,12 @@
       "focus-next": focusNextPrompt,
       "done": finishToday,
       "release": releaseTonight,
-      "open-prompts": () => { promptError = ""; showView("prompts"); },
+      "open-prompts": () => { promptErrors.usual = promptErrors.gentle = ""; showView("prompts"); },
+      "open-gentle-prompts": () => {
+        promptErrors.usual = promptErrors.gentle = "";
+        showView("prompts");
+        document.getElementById("gentle-prompts").scrollIntoView();
+      },
       "remove-prompt": (button) => removeCustomPrompt(button.dataset.id),
       "filter-mood": (button) => {
         const level = Number(button.dataset.mood);
@@ -3622,9 +3708,10 @@
     });
 
     document.addEventListener("submit", (event) => {
-      if (event.target.id === "add-prompt-form") {
+      if (event.target.classList.contains("add-prompt-form")) {
         event.preventDefault();
-        addCustomPrompt(document.getElementById("new-prompt").value);
+        const kind = event.target.dataset.kind;
+        addCustomPrompt(kind, document.getElementById("new-prompt-" + kind).value);
       }
     });
 
