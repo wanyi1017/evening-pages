@@ -1218,6 +1218,9 @@
        }
        ===================================================================== */
     const STORAGE_KEY = "eveningPages.v1";
+    // If the saved diary can't be read, the original text is copied here before anything new is
+    // saved, so a later save can never erase it. It stays until you choose to remove it.
+    const UNREADABLE_KEY = "eveningPages.unreadable";
 
     function defaultData() {
       return {
@@ -1234,22 +1237,54 @@
 
     function loadData() {
       const fresh = defaultData();
+      let raw = null;
       try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        if (!saved) return fresh;
+        raw = localStorage.getItem(STORAGE_KEY);
+      } catch (error) {
+        return fresh; // storage is blocked (some private windows): nothing to read or lose
+      }
+      if (raw === null) return fresh; // first visit
+      const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+      try {
+        const saved = JSON.parse(raw);
+        if (!isObject(saved) || (saved.entries !== undefined && !isObject(saved.entries))) throw new Error("not a diary");
         return {
           entries: saved.entries || {},
-          prefs: { ...fresh.prefs, ...saved.prefs },
-          ui: saved.ui || {},
+          prefs: { ...fresh.prefs, ...(isObject(saved.prefs) ? saved.prefs : {}) },
+          ui: isObject(saved.ui) ? saved.ui : {},
         };
       } catch (error) {
+        keepUnreadable(raw);
         return fresh;
       }
     }
 
+    // Copy the unreadable text aside. If an earlier unreadable copy is already kept, add to it
+    // rather than replacing it.
+    function keepUnreadable(raw) {
+      try {
+        const earlier = localStorage.getItem(UNREADABLE_KEY);
+        if (earlier && earlier.includes(raw)) return; // already kept (e.g. reopened before saving anything new)
+        localStorage.setItem(UNREADABLE_KEY, earlier ? earlier + "\n\n----- found later -----\n\n" + raw : raw);
+      } catch (error) {
+        // Not enough room to copy it: stop saving, so the original is never overwritten.
+        savingBlocked = true;
+      }
+    }
+
+    function unreadableCopy() {
+      try { return localStorage.getItem(UNREADABLE_KEY); } catch (error) { return null; }
+    }
+
+    let savingBlocked = false;
+
     let data = loadData();
 
     function saveData() {
+      if (savingBlocked) {
+        showToast("Saving is paused so your earlier pages aren't overwritten. Save a copy of them first.");
+        return false;
+      }
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
         return true;
@@ -1899,6 +1934,7 @@
           ${appearanceButtonHTML()}
         </header>
         ${appearanceCardHTML()}
+        ${unreadableCardHTML()}
         ${checkinCardHTML(today, gentle)}
         ${memoryCardHTML(today)}
         ${moodSectionHTML(entry?.mood || null, gentle)}
@@ -2986,6 +3022,11 @@
             <input type="file" id="restore-file" accept=".json,application/json" class="visually-hidden">
           </div>
         </section>
+        ${unreadableCopy() ? `<section class="card">
+          <h2>Pages that couldn't be opened</h2>
+          <p class="muted small">Some saved pages couldn't be read once, so they were kept aside on this phone, untouched.</p>
+          <button class="btn" data-action="unreadable-save">Save a copy</button>
+        </section>` : ""}
         <section class="card">
           <h2>Try it out</h2>
           <p class="muted small">Demo entries are marked "demo" and never replace your real pages.</p>
@@ -3249,33 +3290,73 @@
     }
 
     // On a phone this opens the share sheet ("Save to Files", AirDrop, Mail...);
-    // on a computer it downloads the file.
+    // on a computer it downloads the file. Returns "shared", "downloaded", "closed" or "failed".
+    async function shareOrDownload(file, title) {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title });
+          return "shared";
+        } catch (error) {
+          return error.name === "AbortError" ? "closed" : "failed"; // closed the share sheet: nothing saved
+        }
+      }
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file.name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return "downloaded";
+    }
+
     async function saveBackup() {
       const name = `evening-pages-backup-${todayKey()}.json`;
       const file = new File([backupText(await backupPhotos())], name, { type: "application/json" });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title: "Evening Pages backup" });
-        } catch (error) {
-          if (error.name === "AbortError") return; // closed the share sheet: nothing saved
-          showToast("Couldn't open the share menu. Try again from Your data.");
-          return;
-        }
-        recordBackup();
-        showToast("Backup saved");
-      } else {
-        const url = URL.createObjectURL(file);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = name;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        recordBackup();
-        showToast("Backup saved to your downloads");
+      const result = await shareOrDownload(file, "Evening Pages backup");
+      if (result === "closed") return;
+      if (result === "failed") {
+        showToast("Couldn't open the share menu. Try again from Your data.");
+        return;
       }
+      recordBackup();
+      showToast(result === "shared" ? "Backup saved" : "Backup saved to your downloads");
       if (currentView === "today" || currentView === "data") rerenderCurrentView();
+    }
+
+    /* UNREADABLE PAGES: shown on Today when the saved diary couldn't be read (see loadData). */
+    function unreadableCardHTML() {
+      if (!unreadableCopy() || data.ui.unreadableHidden) return "";
+      return `<section class="card unreadable-card" role="status">
+        <h2>Some earlier pages couldn't be opened.</h2>
+        <p>They're kept on this phone, untouched. Save a copy so they can be recovered. If you have a backup, you can restore it from Your data (the gear on Insights).</p>
+        <div class="row">
+          <button class="btn primary" data-action="unreadable-save">Save a copy</button>
+          <button class="link-btn" data-action="unreadable-hide">Hide this</button>
+        </div>
+      </section>`;
+    }
+
+    async function saveUnreadableCopy() {
+      const name = `evening-pages-unreadable-${todayKey()}.txt`;
+      const file = new File([unreadableCopy() || ""], name, { type: "text/plain" });
+      const result = await shareOrDownload(file, "Evening Pages: pages that couldn't be opened");
+      if (result === "closed") return;
+      if (result === "failed") {
+        showToast("Couldn't open the share menu. Try again.");
+        return;
+      }
+      // Saved somewhere safe, so it's fine to start saving new pages again.
+      savingBlocked = false;
+      showToast(result === "shared" ? "Copy saved" : "Copy saved to your downloads");
+    }
+
+    function hideUnreadableCard() {
+      data.ui.unreadableHidden = true;
+      saveData();
+      rerenderKeepingScroll(renderToday);
+      showToast("Hidden. The copy is still kept on this phone.");
     }
 
     function recordBackup() {
@@ -3702,6 +3783,8 @@
       "pick-mood": (button) => pickMood(Number(button.dataset.mood)),
       "gentle-on": () => setGentle(true),
       "gentle-off": () => setGentle(false),
+      "unreadable-save": () => saveUnreadableCopy(),
+      "unreadable-hide": () => hideUnreadableCard(),
       "gentle-more": () => { moreGentleOpen = !moreGentleOpen; rerenderKeepingScroll(renderToday); },
       "gentle-add": (button) => setGentleQuestion(button.dataset.id, true),
       "gentle-remove": (button) => setGentleQuestion(button.dataset.id, false),
