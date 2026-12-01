@@ -308,6 +308,7 @@
     .memory blockquote { margin: 4px 0 0; font-size: 1.05rem; white-space: pre-wrap; }
 
     /* Good things on Insights. */
+    .section-note { margin: 2px 0 10px; } /* one line under a section title saying what it shows */
     .good-count { margin: 8px 0 0; font-size: 1.05rem; }
     .good-count strong { font-size: 1.6rem; margin-right: 2px; }
     .good-pick-btn { margin-top: 10px; }
@@ -2981,6 +2982,13 @@
 
     // In the first week there's only one note about what's coming, not one per card, and the
     // mood chart shows up as soon as there are two moods to draw.
+    // One line under "The longer view" so a first-time reader knows how to read the chart.
+    // The average line only appears after about a week of moods (see moodChartSVG), so only mention it then.
+    function chartNote() {
+      const dots = `The last ${chartDays()} days: each dot is one day's mood, Heavy at the bottom and Bright at the top.`;
+      return loggedMoods().length >= 7 ? `${dots} The line shows how your weeks have felt.` : dots;
+    }
+
     function longerViewHTML() {
       const moods = loggedMoods().length;
       if (moods < 2) {
@@ -2989,7 +2997,7 @@
       }
       if (moods < 7) {
         return `<h2>The longer view</h2>
-          <p class="muted small">The last ${chartDays()} days</p>
+          <p class="muted small section-note">${escapeHTML(chartNote())}</p>
           ${moodChartSVG()}
           <p class="muted">After about a week of moods, gentle patterns will show up here too, like what tends to come with your better days.</p>`;
       }
@@ -2997,11 +3005,12 @@
       const weekdays = weekdaySentence();
       const words = brightDayWords();
       return `<h2>The longer view</h2>
-        <p class="muted small">The last ${chartDays()} days</p>
+        <p class="muted small section-note">${escapeHTML(chartNote())}</p>
         ${moodChartSVG()}
         ${comparison ? `<p>${comparison}</p>` : ""}
         ${weekdays ? `<p>${weekdays}</p>` : ""}
         ${words.length ? `<h3>Things that came up on your brighter days</h3>
+          <p class="muted small section-note">Words you often wrote on Good and Bright days. The small number is how many days.</p>
           <div class="word-chips">${words.map(([word, count]) =>
             `<span class="word-chip">${escapeHTML(word)}<small>${count}</small></span>`).join("")}</div>` : ""}`;
     }
@@ -3021,6 +3030,7 @@
       }
       const pick = pickedGoodThing && things.some((t) => t.date === pickedGoodThing.date && t.text === pickedGoodThing.text) ? pickedGoodThing : null;
       return `${head}
+        <p class="muted small section-note">Every happy, grateful or proud thing you've saved, one by one. Tap "Pull one out" to see an old one again.</p>
         <p class="good-count"><strong>${things.length}</strong> ${things.length === 1 ? "good thing" : "good things"} saved</p>
         <button class="btn good-pick-btn" data-action="good-thing-pick">${pick ? "Another one" : "Pull one out"}</button>
         ${pick ? `<div class="good-pick" aria-live="polite">
@@ -3066,6 +3076,7 @@
     function rhythmHTML() {
       const total = writtenDays().length;
       return `<h2>Your rhythm</h2>
+        <p class="muted small section-note">How often you come back to write. There's no goal and no streak to keep.</p>
         <p>${escapeHTML(pastWeekText())}</p>
         <div class="stats">
           <div><div class="big-number">${total}</div><span class="muted small">pages in total</span></div>
