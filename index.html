@@ -779,8 +779,17 @@
       white-space: nowrap;
     }
 
+    /* A soft glow, once, when the page glides up to the moons after writing (see nudgeTowardMood). */
+    .mood-card.glow { animation: mood-glow 2.4s ease-out 0.4s; }
+    @keyframes mood-glow {
+      0% { box-shadow: var(--shadow), 0 0 0 0 transparent; }
+      35% { box-shadow: var(--shadow), 0 0 0 5px var(--gold-soft), 0 0 22px 2px var(--gold-soft); }
+      100% { box-shadow: var(--shadow), 0 0 0 0 transparent; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       * { transition: none !important; }
+      .mood-card.glow { animation: none; }
     }
   </style>
 </head>
@@ -1801,7 +1810,7 @@
           reply += `<button class="btn" data-action="gentle-on">Try gentler questions today</button>`;
         }
       }
-      return `<section class="card">
+      return `<section class="card mood-card" id="mood-card">
         <h2>How did today feel?</h2>
         <div class="moon-picker" role="group" aria-label="Mood">${buttons}</div>
         ${reply}
@@ -2069,8 +2078,28 @@
       todayAnswerBoxes().forEach(autoGrow); // typing in focus mode stretched them to the tall size
       refreshTiles();
       refreshRhythm();
+      if (nudgeTowardMood()) return;
       const tile = id && document.querySelector(`.prompt-tile[data-prompt-id="${CSS.escape(id)}"]`);
       if (tile) tile.scrollIntoView({ block: "center" });
+    }
+
+    // Classmates wrote an answer and then didn't know where to pick a mood: the moons were out of
+    // view above. So the first time each day you come back from writing with no mood yet, the page
+    // glides up to "How did today feel?" and the card glows softly once.
+    function nudgeTowardMood() {
+      const today = todayKey();
+      const entry = data.entries[today];
+      if (entry?.mood || !writtenAnswerIds(entry).length || data.ui.moodNudgedOn === today) return false;
+      const card = document.getElementById("mood-card");
+      if (!card) return false;
+      data.ui.moodNudgedOn = today;
+      saveData();
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      card.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+      card.classList.remove("glow");
+      void card.offsetWidth; // restart the glow if it ran before
+      card.classList.add("glow");
+      return true;
     }
 
     function focusNextPrompt() {
