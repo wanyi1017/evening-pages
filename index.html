@@ -70,16 +70,16 @@
     :root[data-theme="light"] {
       color-scheme: light;
       --bg: #F8F3EF;           /* soft beige-peach, below the fade */
-      /* Green at the top that fades slowly and smoothly into peach (Wanyi's pick, "C · Softest").
+      /* Green at the top that fades slowly and smoothly into peach (Wanyi's pick: soft, with more peach).
          The stops follow an ease curve so there's no hard edge. --band is where the welcome line
          ends; the whole fade moves down with the text size (scale squared, since bigger text also
          wraps onto more lines, with a little room to spare), so the white title and welcome line
-         stay on green. At Medium --band is 150px and the page is peach by 520px. */
+         stay on green. At Medium --band is 150px and the page is peach by 360px. */
       --band: max(150px, calc(165px * var(--text-scale) * var(--text-scale) - 15px));
       --page-fade: linear-gradient(180deg,
-        #73A39E 0, #73A39E calc(var(--band) - 130px), #7CA8A3 calc(var(--band) - 47px),
-        #92B4AE calc(var(--band) + 37px), #B0C3BD calc(var(--band) + 120px), #CDD2CC calc(var(--band) + 203px),
-        #E3DED7 calc(var(--band) + 287px), #ECE3DC calc(var(--band) + 370px), #F8F3EF calc(var(--band) + 500px));
+        #73A39E 0, #73A39E calc(var(--band) - 130px), #7CA8A3 calc(var(--band) - 73px),
+        #92B4AE calc(var(--band) - 17px), #B0C3BD calc(var(--band) + 40px), #CDD2CC calc(var(--band) + 97px),
+        #E3DED7 calc(var(--band) + 153px), #ECE3DC calc(var(--band) + 210px), #F8F3EF calc(var(--band) + 340px));
       --head-text: #FBF7F0;    /* page titles sit on the teal */
       --head-muted: #EDE7DC;
       --head-dot: #E09F77;
