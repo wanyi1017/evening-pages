@@ -637,7 +637,7 @@
     .cal-head button { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border); background: transparent; font-size: 1.2rem; }
     .cal-head button:disabled { opacity: 0.3; cursor: default; }
     .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 12px; text-align: center; }
-    .cal-weekday { font-size: 0.72rem; color: var(--muted); }
+    .cal-weekday { font-size: 0.8rem; color: var(--muted); }
     .cal-day {
       display: flex;
       flex-direction: column;
@@ -649,14 +649,14 @@
       border-radius: 10px;
       border: 1px solid transparent;
       background: transparent;
-      font-size: 0.72rem;
+      font-size: 0.85rem; /* the day numbers; was 0.72rem, too small */
       color: var(--muted);
     }
     button.cal-day { color: var(--text); background: var(--accent-soft); }
     .cal-day.empty { opacity: 0.55; }
     .cal-day.future { opacity: 0.3; }
     .cal-day.is-today { border-color: var(--accent); opacity: 1; font-weight: 600; color: var(--accent-strong); }
-    .cal-today-label { font-size: 0.6rem; margin-top: 6px; }
+    .cal-today-label { font-size: 0.68rem; margin-top: 6px; }
     .cal-intro { margin: 6px 0 0; }
     .cal-summary { margin: 4px 0 0; }
     .mood-legend-title { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--muted); font-weight: 500; }
@@ -667,7 +667,7 @@
 
     .chart { width: 100%; height: auto; margin-top: 10px; }
     .chart .grid { stroke: var(--border); stroke-width: 1; }
-    .chart .axis-label { fill: var(--muted); font-size: 9px; font-family: inherit; }
+    .chart .axis-label { fill: var(--muted); font-size: 11.5px; font-family: inherit; } /* was 9px, too small to read */
     .chart .mood-point { fill: var(--accent); opacity: 0.45; }
     .chart .avg-line { fill: none; stroke: var(--accent-strong); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
     .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
@@ -1944,6 +1944,12 @@
       saveData();
       rerenderKeepingScroll(renderToday);
       showToast(on ? "Added to your gentle questions" : "Taken away. You can add it back from More gentle questions.");
+      // The new tile is added last, often above the list you tapped in, so bring it into view.
+      if (on) {
+        const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        document.querySelector(`.prompt-tile[data-prompt-id="${CSS.escape(id)}"]`)
+          ?.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+      }
     }
 
     function renderToday() {
@@ -2930,14 +2936,14 @@
       const all = loggedMoods();
       const span = chartDays();
       const showAverage = all.length >= 7;
-      const width = 320, height = 160, left = 46, right = 8, top = 10, bottom = 22;
+      const width = 320, height = 160, left = 54, right = 8, top = 10, bottom = 26;
       const x = (i) => left + (i * (width - left - right)) / (span - 1);
       const y = (mood) => top + ((5 - mood) * (height - top - bottom)) / 4;
 
       let grid = "";
       for (const level of [1, 3, 5]) {
         grid += `<line class="grid" x1="${left}" x2="${width - right}" y1="${y(level)}" y2="${y(level)}"/>
-          <text class="axis-label" x="${left - 6}" y="${y(level) + 3}" text-anchor="end">${escapeHTML(moodName(level))}</text>`;
+          <text class="axis-label" x="${left - 7}" y="${y(level) + 4}" text-anchor="end">${escapeHTML(moodName(level))}</text>`;
       }
 
       let dots = "";
@@ -3018,16 +3024,28 @@
       return new Set([...allPrompts(), ...allGentlePrompts()].flatMap((prompt) => wordsIn(prompt.text)));
     }
 
+    // "classes" and "class" are the same thing to you, so a plural counts as its singular, but only
+    // when the singular was written too. That keeps words like "always" or "news" whole.
+    function singularizer(allWords) {
+      return (word) => {
+        if (/(ss|x|ch|sh)es$/.test(word) && allWords.has(word.slice(0, -2))) return word.slice(0, -2); // classes → class
+        if (/[^s]s$/.test(word) && allWords.has(word.slice(0, -1))) return word.slice(0, -1); // friends → friend
+        return word;
+      };
+    }
+
     // Words that show up on the most Good/Bright days (each day counts once per word),
     // leaving out filler words and words that only echo the questions.
     function brightDayWords() {
       const skip = questionWords();
+      const brightDays = writtenDays()
+        .map((day) => data.entries[day])
+        .filter((entry) => entry.mood && entry.mood >= 4)
+        .map((entry) => wordsIn(allAnswers(entry).map((a) => a.text).join(" ")));
+      const singular = singularizer(new Set(brightDays.flat()));
       const counts = new Map();
-      for (const day of writtenDays()) {
-        const entry = data.entries[day];
-        if (!entry.mood || entry.mood < 4) continue;
-        const text = allAnswers(entry).map((a) => a.text).join(" ");
-        for (const word of new Set(wordsIn(text))) {
+      for (const words of brightDays) {
+        for (const word of new Set(words.map(singular))) {
           if (!skip.has(word)) counts.set(word, (counts.get(word) || 0) + 1);
         }
       }
@@ -3037,8 +3055,6 @@
         .slice(0, 10);
     }
 
-    // In the first week there's only one note about what's coming, not one per card, and the
-    // mood chart shows up as soon as there are two moods to draw.
     // One line under "The longer view" so a first-time reader knows how to read the chart.
     // The average line only appears after about a week of moods (see moodChartSVG), so only mention it then.
     function chartNote() {
@@ -3046,6 +3062,8 @@
       return loggedMoods().length >= 7 ? `${dots} The line shows how your weeks have felt.` : dots;
     }
 
+    // In the first week there's only one note about what's coming, not one per card, and the
+    // mood chart shows up as soon as there are two moods to draw.
     function longerViewHTML() {
       const moods = loggedMoods().length;
       if (moods < 2) {
