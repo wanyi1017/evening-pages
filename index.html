@@ -483,15 +483,15 @@
     }
     body.focus-writing .prompt.is-focused .writer textarea::-webkit-scrollbar { display: none; }
     /* Immersive writing: while you type, everything but the box fades back (see quietWhileTyping). */
-    body.focus-writing .prompt.is-focused :is(.q, .hint, .pieces, .photo-row, .word-count),
+    body.focus-writing .prompt.is-focused :is(.q, .hint, .swap-row, .pieces, .photo-row, .word-count),
     body.focus-writing .focus-bar { transition: opacity 0.6s ease, filter 0.6s ease; }
     body.focus-writing .prompt.is-focused .writer textarea { transition: height 0.6s ease; }
-    body.immersed.focus-writing .prompt.is-focused :is(.q, .hint, .pieces, .photo-row, .word-count),
+    body.immersed.focus-writing .prompt.is-focused :is(.q, .hint, .swap-row, .pieces, .photo-row, .word-count),
     body.immersed.focus-writing .focus-bar { opacity: 0.12; filter: blur(2px); }
     body.immersed.focus-writing .prompt.is-focused .writer textarea { height: max(62vh, 360px) !important; }
     /* The faded bits still work: a tap on them brings everything back and does what it says. */
     @media (prefers-reduced-motion: reduce) {
-      body.immersed.focus-writing .prompt.is-focused :is(.q, .hint, .pieces, .photo-row, .word-count),
+      body.immersed.focus-writing .prompt.is-focused :is(.q, .hint, .swap-row, .pieces, .photo-row, .word-count),
       body.immersed.focus-writing .focus-bar { filter: none; }
     }
     /* Older lines fade softly as they scroll up under the top of the box. The fade only shows once
@@ -535,6 +535,11 @@
     }
     .tile-remove svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
     .more-gentle-toggle { margin-top: 14px; }
+    /* "Another question" under the question in the writing screen. */
+    .swap-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0 0 8px; font-size: 0.88rem; }
+    .swap-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+    .swap-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .swap-note { color: var(--muted); }
     .more-gentle { margin-top: 10px; }
     .more-gentle-item {
       display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left;
@@ -1854,7 +1859,7 @@
     // Today's prompts, plus anything already answered today that isn't
     // in that list (for example after switching to gentler questions).
     function promptsForToday(entry, gentle) {
-      const prompts = gentle ? enabledGentlePrompts() : enabledPrompts();
+      const prompts = applyTodaysSwaps(gentle ? enabledGentlePrompts() : enabledPrompts());
       const shown = new Set(prompts.map((p) => p.id));
       for (const [id, answer] of Object.entries(entry?.answers || {})) {
         if (!shown.has(id) && answer.text.trim()) { prompts.push({ id, text: answer.question, hint: "" }); shown.add(id); }
@@ -1863,6 +1868,87 @@
         if (!shown.has(id) && group.ids.length) { prompts.push({ id, text: group.question, hint: "" }); shown.add(id); }
       }
       return prompts;
+    }
+
+    /* SWAP A QUESTION (Wanyi's idea): in the writing screen, "Another question" swaps one you
+       haven't written in for a random one of the same kind (usual or gentle) that isn't showing.
+       A swap lasts just for today, unless you tap "Keep it for next time".
+       data.ui.swaps = { day, map: { the question you had: the one showing instead } } */
+    function todaysSwaps() {
+      return data.ui.swaps?.day === todayKey() ? data.ui.swaps.map : {};
+    }
+
+    function promptById(id) {
+      return allPrompts().find((p) => p.id === id) || allGentlePrompts().find((p) => p.id === id);
+    }
+
+    function applyTodaysSwaps(prompts) {
+      const map = todaysSwaps();
+      const seen = new Set();
+      return prompts
+        .map((p) => (map[p.id] && promptById(map[p.id])) || p)
+        .filter((p) => !seen.has(p.id) && seen.add(p.id));
+    }
+
+    // The question this one stands in for today, if it was swapped in.
+    function swappedFrom(id) {
+      return Object.keys(todaysSwaps()).find((original) => todaysSwaps()[original] === id) || null;
+    }
+
+    // Questions of the same kind that aren't on today's list.
+    function swapChoices(id, showing) {
+      const pool = isGentlePromptId(id) ? allGentlePrompts() : allPrompts();
+      const shown = new Set(showing.map((p) => p.id));
+      return pool.filter((p) => !shown.has(p.id));
+    }
+
+    function swapRowHTML(id, entry, showing) {
+      const written = entry?.answers?.[id]?.text.trim() || photosFor(entry, id).length;
+      if (written || !promptById(id)) return "";
+      const canSwap = swapChoices(id, showing).length > 0;
+      const swapped = swappedFrom(id);
+      if (!canSwap && !swapped) return "";
+      return `<div class="swap-row">
+        ${canSwap ? `<button type="button" class="link-btn swap-btn" data-action="swap-question" data-id="${escapeHTML(id)}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7"/><path d="M20 4v4.7h-4.7"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.3"/><path d="M4 20v-4.7h4.7"/></svg>
+          Another question</button>` : ""}
+        ${swapped ? `<span class="swap-note">Just for today ·
+          <button type="button" class="link-btn" data-action="keep-swap" data-id="${escapeHTML(id)}">Keep it for next time</button></span>` : ""}
+      </div>`;
+    }
+
+    function swapQuestion(id) {
+      const entry = data.entries[todayKey()];
+      const showing = promptsForToday(entry, isGentleToday());
+      const choices = swapChoices(id, showing);
+      if (!choices.length) return;
+      const next = choices[Math.floor(Math.random() * choices.length)];
+      const original = swappedFrom(id) || id;
+      const map = { ...todaysSwaps() };
+      if (next.id === original) delete map[original];
+      else map[original] = next.id;
+      data.ui.swaps = { day: todayKey(), map };
+      saveData();
+      focusedPromptId = next.id; // stay in the writing screen, on the new question
+      renderToday();
+    }
+
+    // Make today's swap the question you see from now on, in the same place in your list.
+    function keepSwap(id) {
+      const original = swappedFrom(id);
+      if (!original) return;
+      const key = isGentlePromptId(id) ? "enabledGentleIds" : "enabledPromptIds";
+      const list = data.prefs[key].filter((pid) => pid !== id);
+      const at = list.indexOf(original);
+      if (at === -1) list.push(id);
+      else list.splice(at, 1, id);
+      data.prefs[key] = list;
+      const map = { ...todaysSwaps() };
+      delete map[original];
+      data.ui.swaps = { day: todayKey(), map };
+      saveData();
+      renderToday();
+      showToast("Kept for next time. You can change it in Choose prompts.");
     }
 
     function promptsSectionHTML(entry, gentle) {
@@ -1879,6 +1965,7 @@
         return `<div class="prompt">
           <label class="q" for="answer-${escapeHTML(p.id)}">${escapeHTML(p.text)}</label>
           ${hintFor(p, renderedDay) ? `<span class="hint">${escapeHTML(hintFor(p, renderedDay))}</span>` : ""}
+          ${swapRowHTML(p.id, entry, prompts)}
           <ul class="pieces" data-pieces-for="${escapeHTML(p.id)}">${piecesListHTML(p.id, piecesOf(answer))}</ul>
           <div class="writer">
             <textarea rows="2" id="answer-${escapeHTML(p.id)}" data-prompt-id="${escapeHTML(p.id)}" data-question="${escapeHTML(p.text)}"
@@ -3943,6 +4030,8 @@
       "gentle-off": () => setGentle(false),
       "unreadable-save": () => saveUnreadableCopy(),
       "unreadable-hide": () => hideUnreadableCard(),
+      "swap-question": (button) => swapQuestion(button.dataset.id),
+      "keep-swap": (button) => keepSwap(button.dataset.id),
       "gentle-more": () => { moreGentleOpen = !moreGentleOpen; rerenderKeepingScroll(renderToday); },
       "gentle-add": (button) => setGentleQuestion(button.dataset.id, true),
       "gentle-remove": (button) => setGentleQuestion(button.dataset.id, false),
