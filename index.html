@@ -482,6 +482,18 @@
         var(--surface) local padding-box;
     }
     body.focus-writing .prompt.is-focused .writer textarea::-webkit-scrollbar { display: none; }
+    /* Immersive writing: while you type, everything but the box fades back (see quietWhileTyping). */
+    body.focus-writing .prompt.is-focused :is(.q, .hint, .pieces, .photo-row, .word-count),
+    body.focus-writing .focus-bar { transition: opacity 0.6s ease, filter 0.6s ease; }
+    body.focus-writing .prompt.is-focused .writer textarea { transition: height 0.6s ease; }
+    body.immersed.focus-writing .prompt.is-focused :is(.q, .hint, .pieces, .photo-row, .word-count),
+    body.immersed.focus-writing .focus-bar { opacity: 0.12; filter: blur(2px); }
+    body.immersed.focus-writing .prompt.is-focused .writer textarea { height: max(62vh, 360px) !important; }
+    /* The faded bits still work: a tap on them brings everything back and does what it says. */
+    @media (prefers-reduced-motion: reduce) {
+      body.immersed.focus-writing .prompt.is-focused :is(.q, .hint, .pieces, .photo-row, .word-count),
+      body.immersed.focus-writing .focus-bar { filter: none; }
+    }
     /* Older lines fade softly as they scroll up under the top of the box. The fade only shows once
        the text has scrolled, so a short answer or the placeholder is never dimmed. */
     .writer-fade { display: none; }
@@ -2072,6 +2084,7 @@
     function leaveFocus() {
       const id = focusedPromptId;
       focusedPromptId = null;
+      endQuiet();
       document.body.classList.remove("focus-writing");
       document.querySelectorAll(".prompt.is-focused").forEach((label) => label.classList.remove("is-focused"));
       if (document.activeElement?.matches("textarea")) document.activeElement.blur();
@@ -2165,8 +2178,23 @@
       const entry = ensureEntry(renderedDay);
       setAnswer(entry, id, textarea.dataset.question, piecesOf(entry.answers[id]), textarea.value);
       textarea.parentElement.querySelector(".piece-save").disabled = !textarea.value.trim();
-      if (focusedPromptId) showWordCount(textarea);
+      if (focusedPromptId) {
+        showWordCount(textarea);
+        quietWhileTyping();
+      }
       answerChanged();
+    }
+
+    /* IMMERSIVE WRITING (Wanyi's idea, option A "fade while typing"): once you type in focus
+       mode, the question, saved pieces, photos, word count and bottom bar fade and blur, and the
+       box grows. It stays that way until you tap outside the box or leave. There's no timer:
+       Wanyi felt things coming back after a pause pushed you to keep writing. */
+    function quietWhileTyping() {
+      document.body.classList.add("immersed");
+    }
+
+    function endQuiet() {
+      document.body.classList.remove("immersed");
     }
 
     function answerChanged() {
@@ -3997,6 +4025,8 @@
     // phone's keyboard between pieces), so the press itself does nothing; the click saves.
     document.addEventListener("pointerdown", (event) => {
       if (event.target.closest(".piece-save")) event.preventDefault();
+      // A tap anywhere outside the box brings everything back right away (and the tap still works).
+      else if (!event.target.matches("textarea[data-prompt-id]")) endQuiet();
     });
 
     // Scrolling back up through a long answer brings the top fade in and out.
