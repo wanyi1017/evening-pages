@@ -552,7 +552,8 @@
     .swap-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0 0 8px; font-size: 0.88rem; }
     .swap-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
     .swap-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-    .swap-note { color: var(--muted); }
+    /* "Just for today · Keep it for next time" stays on one line, wrapping only if the text is too big. */
+    .swap-note { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 6px; color: var(--muted); }
     .more-gentle { margin-top: 10px; }
     .more-gentle-item {
       display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left;
@@ -1930,9 +1931,11 @@
     }
 
     function swapRowHTML(id, entry, showing) {
+      if (!promptById(id)) return "";
+      // Once something is written (or a photo added), the question can't be swapped away, but a
+      // swapped-in question can still be kept for next time.
       const written = entry?.answers?.[id]?.text.trim() || photosFor(entry, id).length;
-      if (written || !promptById(id)) return "";
-      const canSwap = swapChoices(id, showing).length > 0;
+      const canSwap = !written && swapChoices(id, showing).length > 0;
       const swapped = swappedFrom(id);
       if (!canSwap && !swapped) return "";
       return `<div class="swap-row">
@@ -2386,6 +2389,17 @@
       setAnswer(ensureEntry(renderedDay), promptId, question, pieces, writingBox(promptId)?.value || "");
       answerChanged();
       flushSave();
+      refreshSwapRow(promptId);
+    }
+
+    // Draw a question's "Another question" row again: saving the first piece takes the swap away,
+    // and removing the last one brings it back. (Photos redraw all of Today, so they're covered.)
+    function refreshSwapRow(promptId) {
+      const prompt = writingBox(promptId)?.closest(".prompt");
+      if (!prompt) return;
+      const entry = data.entries[renderedDay];
+      prompt.querySelector(".swap-row")?.remove();
+      prompt.querySelector(".pieces").insertAdjacentHTML("beforebegin", swapRowHTML(promptId, entry, promptsForToday(entry, isGentleToday())));
     }
 
     function savePiece(button) {
