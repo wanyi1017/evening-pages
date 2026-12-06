@@ -402,8 +402,7 @@
     @keyframes piece-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
     .piece.editing { background: var(--piece); border: 1px solid var(--border); border-radius: 14px; padding: 8px; }
     .piece-edit { min-height: 0; }
-    .piece-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
-    .small-btn { min-height: 38px; padding: 6px 18px; }
+    .piece-actions { display: flex; align-items: center; margin-top: 6px; }
     .link-btn.danger-link { color: var(--danger); }
     .answer .pieces { margin: 6px 0 0; }
 
@@ -495,10 +494,18 @@
     body.immersed.focus-writing .prompt.is-focused :is(.q, .hint, .swap-row, .pieces, .photo-row, .word-count),
     body.immersed.focus-writing .focus-bar { opacity: 0.12; filter: blur(2px); }
     body.immersed.focus-writing .prompt.is-focused .writer textarea { height: max(62vh, 360px) !important; }
+    /* Changing an earlier card is immersive too (Wanyi's ask): while you type in it, that card stays
+       clear and everything else fades back, the other cards and the writing box included. The
+       writing box keeps its usual height, so the card you're changing doesn't get pushed around. */
+    body.focus-writing .prompt.is-focused :is(.piece, .writer) { transition: opacity 0.6s ease, filter 0.6s ease; }
+    body.immersed-card.focus-writing .prompt.is-focused .pieces { opacity: 1; filter: none; }
+    body.immersed-card.focus-writing .prompt.is-focused :is(.piece:not(.editing), .writer) { opacity: 0.12; filter: blur(2px); }
+    body.immersed-card.focus-writing .prompt.is-focused .writer textarea { height: max(44vh, 260px) !important; }
     /* The faded bits still work: a tap on them brings everything back and does what it says. */
     @media (prefers-reduced-motion: reduce) {
       body.immersed.focus-writing .prompt.is-focused :is(.q, .hint, .swap-row, .pieces, .photo-row, .word-count),
-      body.immersed.focus-writing .focus-bar { filter: none; }
+      body.immersed.focus-writing .focus-bar,
+      body.immersed-card.focus-writing .prompt.is-focused :is(.piece:not(.editing), .writer) { filter: none; }
     }
     /* Older lines fade softly as they scroll up under the top of the box. The fade only shows once
        the text has scrolled, so a short answer or the placeholder is never dimmed. */
@@ -2309,11 +2316,17 @@
        box grows. It stays that way until you tap outside the box or leave. There's no timer:
        Wanyi felt things coming back after a pause pushed you to keep writing. */
     function quietWhileTyping() {
+      document.body.classList.remove("immersed-card");
       document.body.classList.add("immersed");
     }
 
+    // The same, while changing an earlier card: that card stays clear instead of the writing box.
+    function quietWhileChangingCard() {
+      document.body.classList.add("immersed", "immersed-card");
+    }
+
     function endQuiet() {
-      document.body.classList.remove("immersed");
+      document.body.classList.remove("immersed", "immersed-card");
     }
 
     function answerChanged() {
@@ -2338,7 +2351,6 @@
             <textarea rows="1" class="piece-edit" aria-label="Change this one">${escapeHTML(piece)}</textarea>
             <div class="piece-actions">
               <button type="button" class="link-btn danger-link" data-action="piece-remove">Remove</button>
-              <button type="button" class="btn small-btn" data-action="piece-done">Done</button>
             </div>
           </li>`;
         }
@@ -2486,6 +2498,7 @@
       if (!editingPiece) return;
       const { promptId, question, pieces, index } = editingPiece;
       pieces[index] = textarea.value;
+      if (focusedPromptId) quietWhileChangingCard();
       setAnswer(ensureEntry(renderedDay), promptId, question, pieces, writingBox(promptId)?.value || "");
       if (focusedPromptId) showWordCount(writingBox(promptId));
       answerChanged();
@@ -2494,6 +2507,7 @@
     // Close the open card (its words are already saved); a card left empty disappears.
     function closePiece() {
       if (!editingPiece) return;
+      if (document.body.classList.contains("immersed-card")) endQuiet();
       const { promptId } = editingPiece;
       editingPiece = null;
       renderPieces(promptId);
@@ -4103,7 +4117,6 @@
       "photo-remove": removePhoto,
       "piece-save": savePiece,
       "piece-edit": editPiece,
-      "piece-done": closePiece,
       "piece-remove": removePiece,
       "open-prompt": openPrompt,
       "good-thing-pick": pickGoodThing,
@@ -4140,6 +4153,13 @@
       "demo-remove": removeDemoEntries,
     };
 
+    // An open card closes by itself when you tap anywhere else, such as the writing box below it
+    // (Wanyi: a Done button was one tap too many; the words are already saved as you type).
+    // This runs before the tap's own action, so the tap still does what it says.
+    document.addEventListener("click", (event) => {
+      if (editingPiece && !event.target.closest(".piece.editing, [data-action='piece-edit']")) closePiece();
+    }, true);
+
     document.addEventListener("click", (event) => {
       const button = event.target.closest("[data-action]");
       if (button && ACTIONS[button.dataset.action]) ACTIONS[button.dataset.action](button);
@@ -4159,7 +4179,7 @@
     document.addEventListener("pointerdown", (event) => {
       if (event.target.closest(".piece-save")) event.preventDefault();
       // A tap anywhere outside the box brings everything back right away (and the tap still works).
-      else if (!event.target.matches("textarea[data-prompt-id]")) endQuiet();
+      else if (!event.target.matches("textarea[data-prompt-id], .piece-edit")) endQuiet();
     });
 
     // While you're writing (the box has the cursor, so the phone's keyboard is up), the writing
