@@ -485,6 +485,9 @@
         var(--surface) padding-box;
     }
     body.focus-writing .prompt.is-focused .writer textarea::-webkit-scrollbar { display: none; }
+    /* Scrolling past the end of your words doesn't drag or bounce the page behind the box. */
+    body.focus-writing .prompt.is-focused .writer textarea { overscroll-behavior: contain; }
+    html:has(body.focus-writing) { overscroll-behavior: none; }
     /* Immersive writing: while you type, everything but the box fades back (see quietWhileTyping). */
     body.focus-writing .prompt.is-focused :is(.q, .hint, .swap-row, .pieces, .photo-row, .word-count),
     body.focus-writing .focus-bar { transition: opacity 0.6s ease, filter 0.6s ease; }
@@ -4158,6 +4161,16 @@
       // A tap anywhere outside the box brings everything back right away (and the tap still works).
       else if (!event.target.matches("textarea[data-prompt-id]")) endQuiet();
     });
+
+    // While the keyboard is up in the writing screen, the page holds still: a finger sliding
+    // outside the box doesn't move it (Wanyi: a box that slides around doesn't look finished).
+    // Inside a box it still scrolls your words. With the keyboard down the page scrolls as usual,
+    // so saved pieces and photos further down stay reachable.
+    document.addEventListener("touchmove", (event) => {
+      if (!document.body.classList.contains("focus-writing") || keyboardHeight() === 0) return;
+      if (event.target.closest?.("textarea")) return;
+      event.preventDefault();
+    }, { passive: false });
 
     // Scrolling back up through a long answer brings the top fade in and out.
     document.addEventListener("scroll", (event) => {
