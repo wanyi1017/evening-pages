@@ -4162,14 +4162,29 @@
       else if (!event.target.matches("textarea[data-prompt-id]")) endQuiet();
     });
 
-    // While the keyboard is up in the writing screen, the page holds still: a finger sliding
-    // outside the box doesn't move it (Wanyi: a box that slides around doesn't look finished).
-    // Inside a box it still scrolls your words. With the keyboard down the page scrolls as usual,
-    // so saved pieces and photos further down stay reachable.
+    // While you're writing (the box has the cursor, so the phone's keyboard is up), the writing
+    // screen holds still: dragging anywhere, the box included, doesn't move the page (Wanyi: a box
+    // that slides around doesn't look finished). A drag inside the box still scrolls your words,
+    // but only while there are more words that way; at the end it stops instead of pulling the page.
+    // With the keyboard down the page scrolls as usual, so saved pieces and photos stay reachable.
+    let lastTouchY = 0;
+    function writingHoldsStill() {
+      return document.body.classList.contains("focus-writing")
+        && (!!document.activeElement?.matches("textarea") || keyboardHeight() > 0);
+    }
+    document.addEventListener("touchstart", (event) => {
+      lastTouchY = event.touches[0]?.clientY ?? lastTouchY;
+    }, { passive: true });
     document.addEventListener("touchmove", (event) => {
-      if (!document.body.classList.contains("focus-writing") || keyboardHeight() === 0) return;
-      if (event.target.closest?.("textarea")) return;
-      event.preventDefault();
+      if (!writingHoldsStill()) return;
+      const y = event.touches[0]?.clientY ?? lastTouchY;
+      const fingerDown = y > lastTouchY; // a finger moving down scrolls back toward the top
+      lastTouchY = y;
+      const box = event.target.closest?.("textarea");
+      const wordsCanScroll = box && (fingerDown
+        ? box.scrollTop > 0
+        : box.scrollTop + box.clientHeight < box.scrollHeight - 1);
+      if (!wordsCanScroll) event.preventDefault();
     }, { passive: false });
 
     // Scrolling back up through a long answer brings the top fade in and out.
