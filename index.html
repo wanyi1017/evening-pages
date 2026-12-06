@@ -787,8 +787,13 @@
       z-index: 20;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-    /* While writing, notes float just above the bottom bar instead of behind it. */
-    body.focus-writing .toast { bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 30; }
+    /* While writing, notes float just above the bottom bar instead of behind it. When the phone's
+       keyboard is up it covers that bar, so the note (and the stars or ripple that start behind it)
+       sits just above the keyboard instead (Wanyi's pick, option A). --keyboard is set in showToast. */
+    body.focus-writing .toast {
+      bottom: max(calc(96px + env(safe-area-inset-bottom)), calc(var(--keyboard, 0px) + 14px));
+      z-index: 30;
+    }
 
     .visually-hidden {
       position: absolute;
@@ -1393,8 +1398,17 @@
       };
     }
 
+    // How much of the bottom of the screen the phone's keyboard covers (0 when it's down).
+    // The visible part of the page (visualViewport) ends above the keyboard; the page itself doesn't.
+    function keyboardHeight() {
+      const visible = window.visualViewport;
+      if (!visible) return 0;
+      return Math.max(0, Math.round(window.innerHeight - visible.offsetTop - visible.height));
+    }
+
     function showToast(message, duration = 2800) {
       const toast = document.getElementById("toast");
+      toast.style.setProperty("--keyboard", `${keyboardHeight()}px`);
       toast.textContent = message;
       toast.classList.add("show");
       clearTimeout(showToast.timer);
