@@ -2380,7 +2380,7 @@
 
     /* IMMERSIVE WRITING (Wanyi's idea, option A "fade while typing"): once you type in focus
        mode, the question, saved pieces, photos, word count and bottom bar fade and blur, and the
-       box grows. It stays that way until you tap outside the box or leave. There's no timer:
+       box grows. It stays that way until you save a piece with the check mark, tap outside the box, or leave. There's no timer:
        Wanyi felt things coming back after a pause pushed you to keep writing. */
     function quietWhileTyping() {
       document.body.classList.remove("immersed-card");
@@ -2478,7 +2478,8 @@
       followWriterScroll(box); // the box is empty again: lines back to the top, no fade over the placeholder
       storePieces(promptId, box.dataset.question, pieces);
       renderPieces(promptId, pieces.length - 1);
-      box.focus(); // stay in the box, ready for the next one
+      endQuiet(); // the piece is kept: bring everything back so you see it (Wanyi, 2026-12-07)
+      box.focus(); // stay in the box, ready for the next one; typing fades things again
       if (isGentleSave(promptId)) {
         showToast("✓ Kept safe.", 2200);
         saveRipple();
