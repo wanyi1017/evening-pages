@@ -727,8 +727,26 @@
     .legend .l-line::before { width: 16px; height: 2px; background: var(--accent-strong); }
 
     .word-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-    .word-chip { padding: 4px 12px; border-radius: 999px; background: var(--gold-soft); font-size: 0.92rem; }
+    .word-chip {
+      padding: 4px 12px; border: 0; border-radius: 999px; cursor: pointer;
+      font: inherit; font-size: 0.92rem; color: var(--text); background: var(--gold-soft);
+    }
     .word-chip small { color: var(--muted); margin-left: 4px; }
+    /* The word you tapped, and the pieces where you wrote it (Wanyi's pick, 2026-12-07). */
+    .word-chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+    .word-chip[aria-pressed="true"] small { color: inherit; opacity: 0.8; }
+    .word-pieces:not(:empty) { margin-top: 12px; border-top: 1px solid var(--border); }
+    .word-piece {
+      display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 10px 0;
+      font: inherit; text-align: left; color: var(--text); cursor: pointer;
+      background: none; border: 0; border-bottom: 1px solid var(--border);
+    }
+    .word-piece:last-of-type { border-bottom: 0; }
+    .word-piece svg { flex: none; margin-top: 2px; }
+    .word-piece-date { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 2px; }
+    .word-piece-text { font-size: 0.95rem; overflow-wrap: anywhere; }
+    .word-piece mark { background: var(--gold-soft); color: inherit; border-radius: 4px; padding: 0 2px; }
+    .word-pieces .link-btn { margin-top: 6px; }
 
     .big-number { font-size: 1.5rem; font-weight: 600; }
     .stats { display: flex; gap: 24px; margin: 10px 0; }
@@ -3293,7 +3311,71 @@
         ${words.length ? `<h3>Things that came up on your brighter days</h3>
           <p class="muted small section-note">Words you often wrote on Good and Bright days. The small number is how many days.</p>
           <div class="word-chips">${words.map(([word, count]) =>
-            `<span class="word-chip">${escapeHTML(word)}<small>${count}</small></span>`).join("")}</div>` : ""}`;
+            `<button type="button" class="word-chip" data-action="bright-word" data-word="${escapeHTML(word)}" aria-pressed="${word === openWord}">${escapeHTML(word)}<small>${count}</small></button>`).join("")}</div>
+          <div class="word-pieces" id="word-pieces">${wordPiecesHTML(words.some(([word]) => word === openWord) ? openWord : null)}</div>` : ""}`;
+    }
+
+    // Tap a brighter-day word to see the pieces where you wrote it, newest first, so "walk" turns
+    // back into the walks themselves. Tap it again to close, or another word to switch.
+    let openWord = null;
+    let showAllWordPieces = false;
+    const WORD_PIECES_SHOWN = 3;
+
+    function toggleBrightWord(button) {
+      openWord = button.dataset.word === openWord ? null : button.dataset.word;
+      showAllWordPieces = false;
+      document.querySelectorAll(".word-chip").forEach((chip) => chip.setAttribute("aria-pressed", String(chip.dataset.word === openWord)));
+      document.getElementById("word-pieces").innerHTML = wordPiecesHTML(openWord);
+    }
+
+    function showAllPiecesForWord() {
+      showAllWordPieces = true;
+      document.getElementById("word-pieces").innerHTML = wordPiecesHTML(openWord);
+    }
+
+    // A piece mentions the word if it has the word or its plural ("walks" for "walk"), the same
+    // way the words were counted. Words you let go aren't shown: they were let go.
+    function piecesWithWord(word) {
+      const found = [];
+      for (const day of writtenDays().reverse()) {
+        const entry = data.entries[day];
+        if (!entry.mood || entry.mood < 4) continue;
+        for (const answer of Object.values(entry.answers || {})) {
+          for (const piece of piecesOf(answer)) {
+            if (wordsIn(piece).some((w) => w === word || w === `${word}s` || w === `${word}es`)) found.push({ day, mood: entry.mood, piece });
+          }
+        }
+      }
+      return found;
+    }
+
+    // The piece's text with each use of the word marked.
+    function highlightWord(text, word) {
+      const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const pattern = hasChinese(word) ? new RegExp(escaped, "g")
+        : new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?:e?s)?(?:['’]s)?(?![\\p{L}\\p{N}])`, "giu");
+      let html = "";
+      let last = 0;
+      for (const match of text.matchAll(pattern)) {
+        html += `${escapeHTML(text.slice(last, match.index))}<mark>${escapeHTML(match[0])}</mark>`;
+        last = match.index + match[0].length;
+      }
+      return html + escapeHTML(text.slice(last));
+    }
+
+    function wordPiecesHTML(word) {
+      if (!word) return "";
+      const found = piecesWithWord(word);
+      if (!found.length) return `<p class="muted small">The pieces with this word were let go.</p>`;
+      const shown = showAllWordPieces ? found : found.slice(0, WORD_PIECES_SHOWN);
+      return shown.map(({ day, mood, piece }) => `<button type="button" class="word-piece" data-action="open-entry" data-date="${day}">
+          ${moonSVG(mood, 24)}
+          <span>
+            <span class="word-piece-date">${formatDate(day, { weekday: "short", month: "short", day: "numeric" })}</span>
+            <span class="word-piece-text">${highlightWord(piece, word)}</span>
+          </span>
+        </button>`).join("")
+        + (shown.length < found.length ? `<button type="button" class="link-btn" data-action="word-show-all">Show all ${found.length}</button>` : "");
     }
 
     /* ---------------------------------------------------------------------
@@ -4221,6 +4303,8 @@
         renderHistory();
       },
       "open-entry": (button) => openEntry(button.dataset.date),
+      "bright-word": toggleBrightWord,
+      "word-show-all": showAllPiecesForWord,
       "delete-entry": deleteEntry,
       "cal-prev": () => changeMonth(-1),
       "cal-next": () => changeMonth(1),
