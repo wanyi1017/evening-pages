@@ -503,18 +503,15 @@
       height: max(44vh, 260px) !important; /* wins over autoGrow's inline height */
       overflow-y: auto;
       scrollbar-width: none;
-      /* The words and lines use the whole width (Wanyi: an empty strip on the right wasted space).
-         The check mark sits in the bottom corner, inside the empty padding below the words, so the
-         line you're writing never runs under it. */
-      padding: 18px 18px max(22vh, 130px) 18px;
+      padding: 18px 66px max(22vh, 130px) 18px;
       /* The lines keep going into the empty space below the text, within the writing width
-         (18px in from each side). They move up with the text by --scroll-y, which
+         (18px from the left, 66px from the right). They move up with the text by --scroll-y, which
          the script sets from the box's scroll position (see followWriterScroll). We used to let the
          browser scroll them ("local"), but iPhone Safari doesn't do that reliably in a text box,
          so once the text scrolled, the words and the lines stopped matching. */
       background:
         linear-gradient(to bottom, transparent calc(var(--line) - 1px), var(--rule) calc(var(--line) - 1px))
-          18px calc(18px - var(--rule-lift) - var(--scroll-y, 0px)) / calc(100% - 36px) var(--line) repeat-y padding-box padding-box,
+          18px calc(18px - var(--rule-lift) - var(--scroll-y, 0px)) / calc(100% - 84px) var(--line) repeat-y padding-box padding-box,
         var(--surface) padding-box;
     }
     body.focus-writing .prompt.is-focused .writer textarea::-webkit-scrollbar { display: none; }
